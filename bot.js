@@ -6013,16 +6013,17 @@ app.get('/anvil', async (req, res) => {
     wire.nameItem('')
     await bot.waitForTicks(10)
     const result = anvil.slots[2]
+    const cost = price
     const offer = result && { name: result.name, enchants: result.enchants.map(e => `${e.name} ${e.lvl}`), durability: result.maxDurability ? result.maxDurability - (result.durabilityUsed || 0) : undefined }
     if (!result) throw new Error('the anvil makes nothing of that')
-    if (req.query.dry) return ok(res, { offer, price, myLevel: bot.experience.level })
-    if (price > bot.experience.level) throw new Error(`costs ${price} levels, I have ${bot.experience.level}`)
+    if (req.query.dry) return ok(res, { offer, price: cost, myLevel: bot.experience.level })
+    if (cost > bot.experience.level) throw new Error(`costs ${cost} levels, I have ${bot.experience.level}`)
     const free = anvil.firstEmptyInventorySlot()
     if (free == null) throw new Error('no room in my bag')
     await bot.clickWindow(2, 0, 0)
     await bot.clickWindow(free, 0, 0)
     await bot.waitForTicks(6)
-    ok(res, { made: offer, price, myLevel: bot.experience.level })
+    ok(res, { made: offer, price: cost, myLevel: bot.experience.level })
   } catch (e) { err(res, e) } finally {
     bot._client.removeListener('craft_progress_bar', readPrice)
     if (anvil) {
