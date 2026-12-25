@@ -22,6 +22,7 @@ recipes.json
 # camera output
 snapshot.png
 snapshot-crop.png
+map.png
 screenshots/
 
 # local backups

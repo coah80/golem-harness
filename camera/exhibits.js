@@ -196,5 +196,5 @@ module.exports = bot => {
     for (const exhibit of shown) bot.viewer.draw({ type: 'mesh', ...exhibit })
     drawn = shown.map(exhibit => exhibit.id)
   }
-  return { aboutItem, describe, draw }
+  return { aboutItem, describe, draw, mapPicture: maps.picture }
 }

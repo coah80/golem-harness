@@ -2578,6 +2578,7 @@ const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride })
 require('./fly')(app, bot, { ok, err, ride })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
+require('./cartography')(app, bot, { ok, err, recount, mapNumber: item => exhibits.aboutItem(item).map, mapPicture: exhibits.mapPicture })
 
 let lastTickSnap = null   // /tick?delta=1 diffs against the previous tick (single-pilot assumption)
 // GET /tick?chat=&ev= : the ONE-CALL HEARTBEAT (bones_ham's ask, 07-21 — the pilot's
@@ -6250,6 +6251,7 @@ app.get('/anvil', async (req, res) => {
     if (anvil) {
       for (const slot of [0, 1]) if (anvil.slots[slot]) try { await bot.putAway(slot) } catch (e) {}
       try { anvil.close() } catch (e) {}
+      await recount()
     }
   }
 })
