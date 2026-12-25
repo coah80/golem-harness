@@ -1009,7 +1009,15 @@ function canSeeBlock(p, maxDist) {
     if ((eye.x - face.x) * dx + (eye.y - face.y) * dy + (eye.z - face.z) * dz <= 0) continue
     if (blockTransparent(bot.blockAt(new Vec3(p.x + dx, p.y + dy, p.z + dz))) && rayReaches(eye, face, p)) return true
   }
-  return false
+  return centre.distanceTo(eye) < ARM && peeks(eye, p)
+}
+const ARM = 6
+const PEEK = [0.05, 0.35, 0.65, 0.95]
+function peeks (eye, p) {
+  return PEEK.some(x => PEEK.some(y => PEEK.some(z => {
+    const hit = bot.world.raycast(eye, new Vec3(p.x + x, p.y + y, p.z + z).minus(eye).normalize(), ARM)
+    return hit && hit.position.x === p.x && hit.position.y === p.y && hit.position.z === p.z
+  })))
 }
 function rayReaches(eye, target, p) {
   const delta = target.minus(eye)
