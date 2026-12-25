@@ -15,6 +15,8 @@ const WAYS = [[0, 0], [35, 0], [0, 30], [0, -30], [65, 0], [0, 60], [0, -60], [9
 const DEG = Math.PI / 180
 const turnTo = (from, to) => ((to - from + 540) % 360 + 360) % 360 - 180
 const isGhast = e => e && e.name === 'happy_ghast'
+const STAYS_STILL = 18
+const PATIENCE = 3000
 
 module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } }) => {
   const known = new Map()
@@ -83,7 +85,20 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
     }
   }
 
-  const toward = (goal, near, face, speed) => pilot(at => {
+  const reins = () => {
+    let held = 0
+    return () => {
+      const steed = bot.vehicle
+      if ((steed.passengers || []).findIndex(rider => rider.id === bot.entity.id) > 0) return 'somebody else is flying it'
+      if (steed.metadata[STAYS_STILL] !== true) held = 0
+      else held = held || Date.now()
+      return held && Date.now() - held > PATIENCE ? 'somebody is standing on it' : null
+    }
+  }
+
+  const toward = (goal, near, face, speed, refused = reins()) => pilot(at => {
+    const why = refused()
+    if (why) return { why }
     const left = goal.minus(at)
     const far = left.norm()
     if (far < near) return { why: 'there' }

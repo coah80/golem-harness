@@ -1,6 +1,7 @@
 const { Vec3 } = require('vec3')
 
 const TICK = 50
+const ADRIFT = 4
 const DEG = Math.PI / 180
 const STILL = { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false }
 
@@ -14,8 +15,14 @@ module.exports = bot => {
   })
 
   let corrected = null
+  let ridden = null
   bot._client.on('vehicle_move', p => {
     if (bot.vehicle) corrected = new Vec3(p.x, p.y, p.z)
+  })
+  bot._client.on('sync_entity_position', ({ entityId, x, y, z }) => {
+    if (bot.vehicle?.id !== entityId) return
+    const real = new Vec3(x, y, z)
+    if (!ridden || real.distanceTo(ridden) > ADRIFT) corrected = real
   })
 
   bot._client.on('set_passengers', ({ entityId, passengers }) => {
@@ -64,7 +71,7 @@ module.exports = bot => {
       corrected = null
       const next = step(pushedBack || at, !!pushedBack)
       if (next.why) { why = next.why; break }
-      at = next.at
+      at = ridden = next.at
       input(next.keys)
       bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw: next.yaw, pitch: next.pitch || 0, onGround: false })
       bot.entity.position.set(next.seat.x, next.seat.y, next.seat.z)
@@ -73,7 +80,8 @@ module.exports = bot => {
       due = Math.max(due + TICK, Date.now() - 4 * TICK)
       if (due > Date.now()) await rest(due - Date.now())
     }
-    steed.position.update(at)
+    steed.position.update(corrected || at)
+    ridden = null
     input({})
     return why
   }
