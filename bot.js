@@ -48,6 +48,7 @@ const bot = mineflayer.createBot({
 })
 
 const exhibits = require('./camera/exhibits')(bot)
+const lens = require('./camera/lens')
 const { learnRecipes } = require('./recipes')
 
 // ---- connection hardening (cannibalized from Mindcraft's mcdata.js): cheap plumbing that keeps a
@@ -2895,9 +2896,11 @@ app.get('/useon', async (req, res) => {
       await bot.pathfinder.goto(new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2))
     }
     await bot.equip(it, 'hand')
+    bot.setControlState('sneak', !!req.query.sneak)
     await bot.waitForTicks(2)
     await bot.activateEntity(target)
     await bot.waitForTicks(4)
+    bot.setControlState('sneak', false)
     ok(res, { used: iname, on: ename, at: round(target.position), ...exhibits.describe(target) })
   } catch (e) { err(res, e) }
 })
@@ -5052,6 +5055,10 @@ function drawBeaconBeams () {
     beams.push(id)
   }
 }
+const ownSkin = () => {
+  const file = require('path').join(__dirname, 'skin.png')
+  return fs.existsSync(file) ? `data:image/png;base64,${fs.readFileSync(file).toString('base64')}` : null
+}
 app.get('/snapshot', async (req, res) => {
   try {
     const path = require('path')
@@ -5059,8 +5066,14 @@ app.get('/snapshot', async (req, res) => {
     const w = Math.min(1280, Math.max(160, parseInt(req.query.w || '800')))
     const h = Math.min(720, Math.max(120, parseInt(req.query.h || '600')))
     const settle = Math.min(8000, Math.max(200, parseInt(req.query.wait || '900')))
+    const outside = req.query.back !== undefined
+    if (outside) {
+      const number = (name, usual) => parseFloat(req.query[name] ?? usual)
+      bot.viewer.lens = lens(bot, { back: number('back', 6), orbit: number('orbit', 0), tilt: number('tilt', 15), drop: number('drop', 0) })
+    }
     drawBeaconBeams()
-    exhibits.draw()
+    exhibits.draw({ outside, skin: ownSkin() })
+    bot.emit('move', bot.entity.position)
     const { page, warmed } = await getSnapPage(w, h, req.query.fresh === '1')
     await new Promise(r => setTimeout(r, settle))          // brief settle for movement / new chunks
     await page.screenshot({ path: outPath })
@@ -5071,6 +5084,8 @@ app.get('/snapshot', async (req, res) => {
     snapPage = null
     err(res, new Error('snapshot failed: ' + (e.message || String(e))))
   } finally {
+    bot.viewer.lens = null
+    bot.emit('move', bot.entity.position)
     closeCameraWhenIdle()
   }
 })

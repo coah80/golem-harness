@@ -81,21 +81,32 @@ function patchBundle () {
   fs.writeFileSync(file, bundle)
 }
 
-function patchServer () {
-  const file = path.join(publicDir, '..', 'lib', 'mineflayer.js')
-  const lib = fs.readFileSync(file, 'utf8')
-  if (lib.includes('bot.viewer.draw =')) return
-  const erase = '  bot.viewer.erase = '
-  if (!lib.includes(erase)) throw new Error('the viewer server keeps its shapes somewhere else now')
-  const draw = `  bot.viewer.draw = (primitive) => {
+const SERVER_PATCHES = [
+  ['bot.viewer.draw =', '  bot.viewer.erase = ', `  bot.viewer.draw = (primitive) => {
     primitives[primitive.id] = primitive
     for (const socket of sockets) {
       socket.emit('primitive', primitive)
     }
   }
 
-`
-  fs.writeFileSync(file, lib.replace(erase, () => draw + erase))
+  bot.viewer.erase = `],
+  ['bot.viewer.lens', `      const packet = { pos: bot.entity.position, yaw: bot.entity.yaw, addMesh: true }
+      if (firstPerson) {
+        packet.pitch = bot.entity.pitch`, `      const eye = (bot.viewer.lens && bot.viewer.lens()) || bot.entity
+      const packet = { pos: eye.position, yaw: eye.yaw, addMesh: true }
+      if (firstPerson) {
+        packet.pitch = eye.pitch`]
+]
+
+function patchServer () {
+  const file = path.join(publicDir, '..', 'lib', 'mineflayer.js')
+  let lib = fs.readFileSync(file, 'utf8')
+  for (const [mark, before, after] of SERVER_PATCHES) {
+    if (lib.includes(mark)) continue
+    if (!lib.includes(before)) throw new Error(`the viewer server has no place for ${mark}`)
+    lib = lib.replace(before, () => after)
+  }
+  fs.writeFileSync(file, lib)
 }
 
 async function main () {

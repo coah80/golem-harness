@@ -149,7 +149,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 | `/chat`      | `msg`                               | With `msg`: speak (URL-encode; ASCII only). WITHOUT `msg`: LISTEN — last 20 chat lines + cursor. `/chatlog?since=` is the cursored form. |
 | `/activate`  | `x y z`                             | Right-click a block (LOS-gated): beds, levers, buttons. Walks into reach. |
 | `/use`       | `x y z item raw face part=left or right hold=1`            | Universal right-click-with-item: till, sow, bucket fill/pour (liquids auto-raw). `hold=1` leaves a door or gate open instead of closing it behind me. |
-| `/useon`     | `name item`                         | Right-click a creature with an item: shears on sheep, bucket on cow. |
+| `/useon`     | `name item id sneak`                | Right-click a creature with an item: shears on sheep, bucket on cow. `sneak=1` hands the animals I lead over to it. |
 | `/toss`      | `name count to`                     | Drop items — `to=<player>` throws them toward a teammate (the GIVE verb). |
 | `/eat`       | —                                   | Eat from inventory. Fails silently if a job owns the hand — eat between jobs. |
 | `/fish`      | `count x y z`                       | **Job.** Cast the rod (`count` ≤32); `x y z` aims at seen WATER, omit for current facing. Catches named by pocket-diff, emitted as events. |
@@ -179,7 +179,7 @@ Call them through `./body.sh <verb> key=value ...`.
 | `/travel`    | `x z range seconds`                 | Long overland trip; says why it stopped. |
 | `/swim`      | `x y z range seconds` or `up=1`     | Swim, minding breath; `up=1` surfaces. |
 | `/sail`      | `x z seconds` or `off=1`            | Place a boat and row; `off=1` gets out and takes the boat along. |
-| `/fly`       | `x y z near face seconds` or `off=1` | Get on a harnessed happy ghast next to you and fly it there, stopping within `near` blocks and turned to `face`; `off=1` lands and steps off. |
+| `/fly`       | `x y z near face speed seconds` or `off=1` | Get on a harnessed happy ghast next to you and fly it there, stopping within `near` blocks and turned to `face`; `off=1` lands and steps off. Towing animals on leads: `speed=0.7` level, `0.4` climbing, or the leads snap. |
 | `/harvest`   | `radius seconds meal`               | Reap every ripe crop around you, replant each one, pick up the drops. `meal=64` then spends up to that much bone meal ripening the rest. |
 | `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). |
 | `/sleep` `/wake` | —                               | Bed in, bed out. |
@@ -220,7 +220,7 @@ catch fire or when the last one runs out next to lava. Toggle them with `/reflex
 | `/find`     | `name count radius sense xray` | Nearest matching blocks (fuzzy names), exposed+LOS only. `sense=1` adds air-connected hits tagged `inSight`. |
 | `/entities` | `radius all`      | Nearby entities (`wearing` for armour stands, `holds` for item frames), fairness-gated (sealed-behind-rock = imperceptible; `all=1` debug). Perception = shared air ≤~34, open sky, or a clear eye-ray — `radius=128` is real sight across caverns/terrain; the server stops tracking mobs past ~128 anyway. |
 | `/listen`   | `window`          | Aggregated recent sounds (ears hear through walls fairly; danger tier self-announces). |
-| `/snapshot` | `wait`            | Best-effort first-person PNG (aim with `/lookat` first). The camera outranges the gaze — but it's a witness with biases; verify with block data. |
+| `/snapshot` | `wait w h back orbit tilt drop` | Best-effort first-person PNG (aim with `/lookat` first). `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me drawn in from `skin.png`. The camera outranges the gaze — but it's a witness with biases; verify with block data. |
 | `/pulse`    | `since`           | Change-gated ambient narrator (pull). |
 
 ### 🧱 Building — structures

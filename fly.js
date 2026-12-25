@@ -83,13 +83,13 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
     }
   }
 
-  const toward = (goal, near, face) => pilot(at => {
+  const toward = (goal, near, face, speed) => pilot(at => {
     const left = goal.minus(at)
     const far = left.norm()
     if (far < near) return { why: 'there' }
     const way = openWay(at, left.scaled(1 / far), far)
     if (!way) return { why: 'boxed in' }
-    return { way, pace: Math.min(CRUISE, far * (1 - DRAG)), sidestep: far < CLOSE, face: far < CLOSE ? face : undefined }
+    return { way, pace: Math.min(CRUISE * speed, far * (1 - DRAG)), sidestep: far < CLOSE, face: far < CLOSE ? face : undefined }
   })
 
   const down = () => {
@@ -155,7 +155,8 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
       const from = bot.vehicle.position.clone()
       const goal = new Vec3(...['x', 'y', 'z'].map(k => req.query[k] === undefined ? from[k] : parseFloat(req.query[k])))
       if (![goal.x, goal.y, goal.z].every(Number.isFinite)) return err(res, new Error('x, y and z must be numbers'))
-      const why = await steer(toward(goal, parseFloat(req.query.near || '0.8'), FACES[req.query.face]), Math.min(100, parseFloat(req.query.seconds || '20')))
+      const speed = Math.min(1, Math.max(0.1, parseFloat(req.query.speed || '1')))
+      const why = await steer(toward(goal, parseFloat(req.query.near || '0.8'), FACES[req.query.face], speed), Math.min(100, parseFloat(req.query.seconds || '20')))
       ok(res, { why, moved: Math.round(from.distanceTo(bot.vehicle ? bot.vehicle.position : bot.entity.position)), pos: bot.entity.position, aboard: !!bot.vehicle })
     } catch (e) {
       bot.physicsEnabled = !bot.vehicle

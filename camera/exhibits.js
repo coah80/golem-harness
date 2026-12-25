@@ -1,6 +1,7 @@
 const { FACING, WHITE, box, boxFaces, cuboid, hanging, inCell, moved, part, stamped, standing, uvBox } = require('./meshes')
 const { around, bake, has, painting, unseen, url, QUARTER } = require('./blockmodels')
 const ghastParts = require('./ghast')
+const selfParts = require('./self')
 
 const LEATHER = 0xa06540
 const WEARABLE = /^(.+)_(helmet|chestplate|leggings|boots)$/
@@ -152,6 +153,7 @@ function blockParts (block) {
 
 module.exports = bot => {
   const maps = require('./maps')(bot._client)
+  const leads = require('./leads')(bot)
   let drawn = []
   let paintings = []
   bot._client.on('registry_data', ({ id, entries }) => {
@@ -186,12 +188,18 @@ module.exports = bot => {
     baked = baked || unseen().map(name => bot.registry.blocksByName[name]?.id).filter(id => id !== undefined)
     return bot.findBlocks({ matching: baked, maxDistance: RANGE, count: MOST_BLOCKS }).map(at => bot.blockAt(at))
   }
-  const draw = () => {
+  const self = skin => ({
+    id: 'self',
+    parts: selfParts(bot.entity, { skin, riding: !!bot.vehicle, worn: bot.inventory.slots.slice(5, 9).filter(Boolean).map(i => i.name) })
+  })
+  const draw = ({ outside, skin } = {}) => {
     for (const id of drawn) bot.viewer.erase(id)
     const near = Object.values(bot.entities).filter(e => KINDS[e.name] && e.position && e.position.distanceTo(bot.entity.position) < RANGE)
     const shown = [
       ...near.map(e => ({ id: `entity${e.id}`, parts: KINDS[e.name].parts(e) })),
-      ...blocks().map(b => ({ id: `block${b.position}`, parts: blockParts(b) }))
+      ...blocks().map(b => ({ id: `block${b.position}`, parts: blockParts(b) })),
+      ...leads(),
+      ...(outside ? [self(skin)] : [])
     ]
     for (const exhibit of shown) bot.viewer.draw({ type: 'mesh', ...exhibit })
     drawn = shown.map(exhibit => exhibit.id)
