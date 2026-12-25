@@ -63,6 +63,7 @@ if [ -d "$TMP/viewer-lib-src" ]; then
   cp "$TMP/viewer-lib-src/index.js"      "$DEST/lib/index.js"
 fi
 rm -rf "$TMP"
+node tools/viewer-extras.js "${CLIENT_JAR:-}"
 
 echo "viewer bundles installed — the camera tells the truth on 1.21.11."
 echo "(stock bundles kept as *.stock; restore them by copying back if needed)"

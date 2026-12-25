@@ -47,6 +47,8 @@ const bot = mineflayer.createBot({
   // reset heartbeat cursor.
 })
 
+const exhibits = require('./exhibits')(bot)
+
 // ---- connection hardening (cannibalized from Mindcraft's mcdata.js): cheap plumbing that keeps a
 // long-running bot alive on real servers. (a) throttle position/look packets to <=1 per 50ms so
 // pathfinder movement spam doesn't trip server anti-cheat and get us kicked; (b) swallow the common
@@ -2870,11 +2872,10 @@ app.get('/useon', async (req, res) => {
       await bot.pathfinder.goto(new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2))
     }
     await bot.equip(it, 'hand')
-    await bot.lookAt(target.position.offset(0, 0.6, 0), true)
     await bot.waitForTicks(2)
-    await bot.activateEntityAt(target, target.position.offset(0, 0.6, 0))
     await bot.activateEntity(target)
-    ok(res, { used: iname, on: ename, at: round(target.position) })
+    await bot.waitForTicks(4)
+    ok(res, { used: iname, on: ename, at: round(target.position), ...exhibits.describe(target) })
   } catch (e) { err(res, e) }
 })
 // ---- /strike (07-15): the deliberate single swing — /useon's left-click twin, and THE livestock
@@ -3124,6 +3125,7 @@ app.get('/entities', (req, res) => {
         pos: round(en.position), dist: +en.position.distanceTo(here).toFixed(1),
         ...(en.type === 'animal' && { id: en.id, baby: en.metadata?.[16] === true }),
         ...(en.name === 'item' && { item: en.getDroppedItem()?.name, count: en.getDroppedItem()?.count }),
+        ...exhibits.describe(en),
         ...(en.name === 'wither' && { health: en.metadata?.[9] })
       }))
       .sort((a, b) => a.dist - b.dist).slice(0, 30)
@@ -5000,7 +5002,7 @@ function drawBeaconBeams () {
     if (!base(at)) continue
     const glass = ((bot.blockAt(at.offset(0, 1, 0)) || {}).name || '').match(/^(.+)_stained_glass/)
     const id = 'beam' + at
-    bot.viewer.drawBeam(id, at.offset(0.5, 0, 0.5), 320 - at.y, BEAM_COLORS[glass ? glass[1] : 'white'])
+    bot.viewer.draw({ type: 'beam', id, x: at.x + 0.5, y: at.y, z: at.z + 0.5, height: 320 - at.y, color: BEAM_COLORS[glass ? glass[1] : 'white'] })
     beams.push(id)
   }
 }
@@ -5012,6 +5014,7 @@ app.get('/snapshot', async (req, res) => {
     const h = Math.min(720, Math.max(120, parseInt(req.query.h || '600')))
     const settle = Math.min(8000, Math.max(200, parseInt(req.query.wait || '900')))
     drawBeaconBeams()
+    exhibits.draw()
     const { page, warmed } = await getSnapPage(w, h, req.query.fresh === '1')
     await new Promise(r => setTimeout(r, settle))          // brief settle for movement / new chunks
     await page.screenshot({ path: outPath })
