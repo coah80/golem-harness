@@ -3148,6 +3148,7 @@ app.get('/entities', (req, res) => {
       })
       .map(en => ({
         type: en.type, name: en.name || en.username || en.displayName,
+        ...(en.username && { who: en.username }),
         pos: round(en.position), dist: +en.position.distanceTo(here).toFixed(1),
         ...(en.type === 'animal' && { id: en.id, baby: en.metadata?.[16] === true }),
         ...(en.name === 'item' && { item: en.getDroppedItem()?.name, count: en.getDroppedItem()?.count }),
@@ -3939,11 +3940,11 @@ app.get('/withdraw', async (req, res) => {
     if (req.query.plain) found = found.filter(i => !traits(i).enchants)
     const item = found.sort((a, b) => (a.durabilityUsed || 0) - (b.durabilityUsed || 0))[0]
     if (!item) { chest.close(); return err(res, new Error(`no ${name} in chest`)) }
-    const take = Math.min(count, item.count)
+    const take = Math.min(count, found.filter(i => i.type === item.type).reduce((sum, i) => sum + i.count, 0))
     if (item.stackSize === 1) await bot.clickWindow(item.slot, 0, 1)
     else await chest.withdraw(item.type, null, take)
     chest.close()
-    ok(res, { withdrew: item.name, count: take, ...traits(item) })
+    ok(res, { withdrew: item.name, count: item.stackSize === 1 ? 1 : take, ...traits(item) })
   } catch (e) { err(res, e) }
 })
 // deposit items FROM inventory INTO the nearest chest. name is fuzzy (e.g. "log" ->
