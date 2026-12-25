@@ -168,6 +168,9 @@ The long-form companion — worked examples, techniques, and the field stories b
 
 Call them through `./body.sh <verb> key=value ...`.
 
+Every reply also carries `now`: health, food, time of day, and any players or hostiles you can see or hear.
+Add `reader=<name>` and it includes the chat that reader has not been shown yet.
+
 | Endpoint     | Params                              | Does |
 |--------------|-------------------------------------|------|
 | `/vista`     | `around radius step count ore`      | **The wide look.** Sweeps the half circle ahead (`around=1`: all of it) out to `radius` ≤144 and lists what the rays hit: `ores` (blocks matching the `ore` regex) and `floors` you could stand on. Turns, never x-rays. |

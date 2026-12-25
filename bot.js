@@ -2568,11 +2568,14 @@ const debrief = (v) => {
   }
   return v
 }
+const glance = require('./glance')(bot, {
+  isReady: () => ready, isHostile: en => HOSTILE_NAMES.has(en.name), senses, compass, chatLog
+})
 const ok = (res, data) => {
-  const body = { ok: true, ...data }
+  const body = { ok: true, ...data, ...glance(res.req?.query.reader) }
   res.json(res.req && res.req.query && res.req.query.brief ? debrief(body) : body)
 }
-const err = (res, e) => res.json({ ok: false, error: e.message || String(e) })
+const err = (res, e) => res.json({ ok: false, error: e.message || String(e), ...glance(res.req?.query.reader) })
 const { surface, swim } = require('./swim')(app, bot, { ok, err })
 const ride = require('./ride')(bot)
 const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride })
@@ -3133,19 +3136,23 @@ app.get('/where', (req, res) => {
     ok(res, { name, live: false, lastSeen: fmt(c.pos), agoSec: Math.round((Date.now() - c.t) / 1000), dist: +c.pos.distanceTo(me).toFixed(0), bearing: bearing(c.pos), heading })
   } catch (e) { err(res, e) }
 })
+function senses (radius) {
+  const here = bot.entity.position
+  const fill = airFlood({ radius: Math.min(radius + 4, 34), cap: 15000 })
+  return en => {
+    const dist = en.position.distanceTo(here)
+    if ((dist <= 8 || inFront(en.position.offset(-0.5, 0, -0.5))) && inView(en)) return true
+    return en.name !== 'item' && dist <= HEARING && entityPerceptible(en, fill)
+  }
+}
 app.get('/entities', (req, res) => {
   try {
     if (!ready) return err(res, new Error('not ready'))
     const radius = parseInt(req.query.radius || '24')
     const here = bot.entity.position
-    const fill = airFlood({ radius: Math.min(radius + 4, 34), cap: 15000 })
     const list = Object.values(bot.entities)
       .filter(en => en !== bot.entity && en.position && en.position.distanceTo(here) <= radius)
-      .filter(en => {
-        const dist = en.position.distanceTo(here)
-        if ((dist <= 8 || inFront(en.position.offset(-0.5, 0, -0.5))) && inView(en)) return true
-        return en.name !== 'item' && dist <= HEARING && entityPerceptible(en, fill)
-      })
+      .filter(senses(radius))
       .map(en => ({
         type: en.type, name: en.name || en.username || en.displayName,
         ...(en.username && { who: en.username }),
