@@ -33,7 +33,8 @@ function learnBlocks (data, { blocks, shapes }) {
   const { blocksByName: known, blockCollisionShapes: solid } = data
   const listed = blocks.map((about, id) => {
     const boxes = about.shapes.map(shape => shapes[shape])
-    const isSolid = shapes[about.shapes[about.usual - about.first]].length > 0
+    const usual = about.usual - about.first
+    const isSolid = shapes[about.shapes[usual]].length > 0
     return {
       displayName: titled(about.name),
       hardness: about.hardness,
@@ -42,8 +43,8 @@ function learnBlocks (data, { blocks, shapes }) {
       diggable: about.hardness >= 0,
       material: about.tools.join(';') || 'default',
       transparent: about.clear,
-      emitLight: about.light,
-      filterLight: about.shade,
+      emitLight: about.lights?.[usual],
+      filterLight: about.shades?.[usual],
       drops: [about.item],
       boundingBox: isSolid ? 'block' : 'empty',
       ...known[about.name],
@@ -53,6 +54,8 @@ function learnBlocks (data, { blocks, shapes }) {
       minStateId: about.first,
       maxStateId: about.first + boxes.length - 1,
       states: Object.entries(about.props).map(propertyOf),
+      lights: about.lights,
+      shades: about.shades,
       harvestTools: about.needs && Object.fromEntries(about.needs.map(tool => [tool, true]))
     }
   })

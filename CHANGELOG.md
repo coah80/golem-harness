@@ -26,6 +26,8 @@ server was a world of missing names and wrong colours. Now the server decides, a
 - **Light and sky.** Pictures now show torchlight, dark caves, day and night, the sun, the moon's phases,
   stars, clouds, sunsets and rain, with the game's own light formula at its `Bright` setting. The server
   sends light once per chunk, so the renderer works out every later change itself, like the game does.
+  On a modded server `ClaudeLogin` hands over how bright every block is, lit and unlit, so modded lamps
+  light a room too. Run `setup.sh` again there to get the mod that does this.
 - **Walking legs.** Legs and arms swing with the distance walked, and zombies hold their arms out.
 
 ### Fixed

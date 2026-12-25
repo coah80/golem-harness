@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPOutputStream;
 import net.minecraft.core.BlockPos;
@@ -110,7 +111,8 @@ final class Catalogue {
             json.name("item").value(BuiltInRegistries.ITEM.getId(block.asItem()));
             json.name("hardness").value(usual.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO));
             json.name("resistance").value(block.getExplosionResistance());
-            json.name("light").value(usual.getLightEmission()).name("shade").value(usual.getLightDampening());
+            writeLevels(json.name("lights"), states, BlockState::getLightEmission);
+            writeLevels(json.name("shades"), states, BlockState::getLightDampening);
             json.name("clear").value(!usual.canOcclude());
             json.name("tools").beginArray();
             for (Map.Entry<String, TagKey<Block>> tag : TOOL_TAGS.entrySet()) {
@@ -140,6 +142,14 @@ final class Catalogue {
         json.name(property.getName()).beginArray();
         for (T value : property.getPossibleValues()) {
             json.value(property.getName(value));
+        }
+        json.endArray();
+    }
+
+    private static void writeLevels(JsonWriter json, List<BlockState> states, ToIntFunction<BlockState> level) throws IOException {
+        json.beginArray();
+        for (BlockState state : states) {
+            json.value(level.applyAsInt(state));
         }
         json.endArray();
     }

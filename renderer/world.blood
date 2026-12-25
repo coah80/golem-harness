@@ -106,13 +106,15 @@ fn World.block_from(mut w: World, mut s: Studio, v: std.json.Value) -> Block {
     let fluid = s.fluid(id, props, drawn)
     let weights: u64 = 0
     for c in baked.choices { weights += c.weight }
+    let glow = glow_of(id, props)
+    let murk = murk_of(id, baked.covers == 63, fluid.is_some() || id.contains("leaves"))
     Block {
         name: w.name(id)
         weights
         covers: baked.covers
         sheets: baked.sheets
-        glow: glow_of(id, props)
-        murk: murk_of(id, baked.covers == 63, fluid.is_some() || id.contains("leaves"))
+        glow: whole_of(v, "glow", glow.to_i64()).to_u8()
+        murk: whole_of(v, "murk", murk.to_i64()).to_u8()
         fluid
         empty: !drawn && fluid.is_none()
         occludes: baked.covers == 63

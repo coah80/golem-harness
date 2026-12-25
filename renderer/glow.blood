@@ -2,21 +2,25 @@ namespace lens
 
 const BLIND: u8 = 15
 const FULL_LIGHT: u8 = 15
-const ALWAYS: [(str, u8); 40] = [
+const ALWAYS: [(str, u8); 42] = [
     ("lava", 15), ("fire", 15), ("glowstone", 15), ("jack_o_lantern", 15), ("lava_cauldron", 15), ("end_portal", 15),
     ("beacon", 15), ("sea_lantern", 15), ("end_gateway", 15), ("conduit", 15), ("lantern", 15), ("shroomlight", 15),
     ("ochre_froglight", 15), ("verdant_froglight", 15), ("pearlescent_froglight", 15), ("torch", 14), ("wall_torch", 14),
     ("copper_torch", 14), ("copper_wall_torch", 14), ("end_rod", 14), ("nether_portal", 11), ("soul_fire", 10),
     ("soul_torch", 10), ("soul_wall_torch", 10), ("soul_lantern", 10), ("crying_obsidian", 10), ("enchanting_table", 7),
-    ("ender_chest", 7), ("sculk_catalyst", 6), ("vault", 6), ("amethyst_cluster", 5), ("large_amethyst_bud", 4),
+    ("ender_chest", 7), ("sculk_catalyst", 6), ("amethyst_cluster", 5), ("large_amethyst_bud", 4), ("ice_crystal", 4),
     ("magma_block", 3), ("medium_amethyst_bud", 2), ("firefly_bush", 2), ("small_amethyst_bud", 1), ("brown_mushroom", 1),
-    ("brewing_stand", 1), ("dragon_egg", 1), ("end_portal_frame", 1)
+    ("brewing_stand", 1), ("dragon_egg", 1), ("end_portal_frame", 1),
+    ("sculk_sensor", 1), ("calibrated_sculk_sensor", 1)
 ]
 const WHEN_LIT: [(str, u8); 10] = [
     ("campfire", 15), ("redstone_lamp", 15), ("furnace", 13), ("blast_furnace", 13), ("smoker", 13), ("soul_campfire", 10),
     ("redstone_ore", 9), ("deepslate_redstone_ore", 9), ("redstone_torch", 7), ("redstone_wall_torch", 7)
 ]
-const MURKY: [str; 8] = ["ice", "frosted_ice", "cobweb", "slime_block", "honey_block", "spawner", "trial_spawner", "powder_snow"]
+const MURKY: [str; 16] = [
+    "ice", "frosted_ice", "brittle_ice", "cobweb", "slime_block", "honey_block", "spawner", "trial_spawner", "vault",
+    "powder_snow", "beacon", "mangrove_roots", "chorus_plant", "chorus_flower", "end_gateway", "sculk_shrieker"
+]
 const BULBS: [(str, u8); 3] = [("oxidized", 4), ("weathered", 8), ("exposed", 12)]
 const ANCHOR: [u8; 5] = [0, 3, 7, 11, 15]
 
@@ -50,6 +54,12 @@ pub fn glow_of(id: str, props: Props) -> u8 {
         "sea_pickle" => if props.is("waterlogged", "true") { (props.number("pickles") * 3 + 3).to_u8() } else { 0 }
         "respawn_anchor" => ANCHOR[std.num.min(props.number("charges"), 4).to_u64()]
         "cave_vines" | "cave_vines_plant" => if props.is("berries", "true") { 14 } else { 0 }
+        "vault" => if props.is("vault_state", "inactive") { 6 } else { 12 }
+        "trial_spawner" => match props.get("trial_spawner_state") ?? "inactive" {
+            "inactive" | "cooldown" => 0
+            "waiting_for_players" => 4
+            _ => 8
+        }
         "glow_lichen" => if props.values.contains("true") { 7 } else { 0 }
         _ => 0
     }

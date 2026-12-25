@@ -10,7 +10,14 @@ function modernNames (registry) {
     const props = Object.fromEntries(
       Object.entries(known.getProperties()).map(([key, value]) => [key, String(value)])
     )
-    return { id: known.name, props, shapes: known.shapes || [] }
+    const { lights, shades, minStateId } = registry.blocksByStateId[state] || {}
+    return {
+      id: known.name,
+      props,
+      shapes: known.shapes || [],
+      glow: lights?.[state - minStateId],
+      murk: shades?.[state - minStateId]
+    }
   }
   return { block, dye: color => DYES[color], falling: block, item: item => item.name }
 }
