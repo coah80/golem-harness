@@ -2645,6 +2645,12 @@ app.get('/state', (req, res) => {
   })
 })
 
+const { simplify } = require('prismarine-nbt')
+const titled = (components) => {
+  const given = ['custom_name', 'item_name'].map(type => components.find(c => c.type === type)).find(Boolean)
+  const text = given && (typeof given.data === 'string' ? given.data : simplify(given.data))
+  return text ? { title: typeof text === 'string' ? text : text.text || text.translate } : {}
+}
 const traits = (i) => {
   const dur = (i) => (i.maxDurability > 0)
     ? { durability: i.maxDurability - (i.durabilityUsed || 0), maxDurability: i.maxDurability } : {}
@@ -2657,7 +2663,7 @@ const traits = (i) => {
     const contents = i.componentMap && i.componentMap.get('potion_contents')
     return contents ? { potion: contents.data.potionId ?? contents.data } : {}
   }
-  return { ...dur(i), ...magic(i), ...brew(i) }
+  return { ...dur(i), ...magic(i), ...brew(i), ...titled(i.components || []) }
 }
 app.get('/inventory', (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
@@ -6027,7 +6033,7 @@ function readTradeItem (raw) {
   const stored = (raw.components || []).find(c => ['stored_enchantments', 'enchantments'].includes(c.type))
   const list = stored ? (Array.isArray(stored.data) ? stored.data : stored.data.enchantments) : []
   const enchants = list.map(e => `${(bot.registry.enchantments[e.id] || {}).name || e.id} ${e.level}`)
-  return { name: (bot.registry.items[id] || {}).name || `#${id}`, count, ...(enchants.length ? { enchants } : {}) }
+  return { name: (bot.registry.items[id] || {}).name || `#${id}`, count, ...(enchants.length ? { enchants } : {}), ...titled(raw.components || []) }
 }
 async function openTrades (id) {
   const villager = id ? bot.entities[parseInt(id)] : villagersNear(16)[0]
