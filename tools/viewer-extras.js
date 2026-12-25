@@ -13,6 +13,8 @@ const DRAW_MESH = 'if("mesh"===e.type){const t=new n.Group;for(const i of e.part
 const BOX_GRID = 'if("boxgrid"===e.type)'
 const DRAWN_AS_MESH = ['armor_stand', 'item_frame', 'glow_item_frame', 'painting', 'happy_ghast']
 const ENTITY_GUARD = `if(${JSON.stringify(DRAWN_AS_MESH)}.includes(e.name))return;`
+const ENTITY_DELETE = 'if(e.delete&&(this.scene.remove(t)'
+const ENTITY_SIZE = 'e.size&&t.scale.setScalar(e.size);'
 const ENTITY_UPDATE = /(update\(e\)\{)(?:if\([^{}]*?\)return;)?(if\(!this\.entities\[e\.id\]\)\{const t=function\(e,t\)\{if\(e\.name\)try)/
 
 const WOODS = ['planks', 'wood', 'log', 'leaves', 'sapling', 'sign', 'wall_sign', 'hanging_sign', 'wall_hanging_sign', 'pressure_plate', 'trapdoor', 'button', 'stairs', 'slab', 'fence_gate', 'fence', 'door']
@@ -78,11 +80,16 @@ function patchBundle () {
   }
   if (!ENTITY_UPDATE.test(bundle)) throw new Error('the viewer bundle draws entities differently now')
   bundle = bundle.replace(ENTITY_UPDATE, (all, start, rest) => start + ENTITY_GUARD + rest)
+  if (!bundle.includes(ENTITY_SIZE)) {
+    if (!bundle.includes(ENTITY_DELETE)) throw new Error('the viewer bundle has no place for the size of a creature')
+    bundle = bundle.replace(ENTITY_DELETE, () => ENTITY_SIZE + ENTITY_DELETE)
+  }
   fs.writeFileSync(file, bundle)
 }
 
-const SERVER_PATCHES = [
-  ['bot.viewer.draw =', '  bot.viewer.erase = ', `  bot.viewer.draw = (primitive) => {
+const SERVER_PATCHES = {
+  'lib/mineflayer.js': [
+    ['bot.viewer.draw =', '  bot.viewer.erase = ', `  bot.viewer.draw = (primitive) => {
     primitives[primitive.id] = primitive
     for (const socket of sockets) {
       socket.emit('primitive', primitive)
@@ -90,18 +97,26 @@ const SERVER_PATCHES = [
   }
 
   bot.viewer.erase = `],
-  ['bot.viewer.lens', `      const packet = { pos: bot.entity.position, yaw: bot.entity.yaw, addMesh: true }
+    ['bot.viewer.lens', `      const packet = { pos: bot.entity.position, yaw: bot.entity.yaw, addMesh: true }
       if (firstPerson) {
         packet.pitch = bot.entity.pitch`, `      const eye = (bot.viewer.lens && bot.viewer.lens()) || bot.entity
       const packet = { pos: eye.position, yaw: eye.yaw, addMesh: true }
       if (firstPerson) {
         packet.pitch = eye.pitch`]
-]
+  ],
+  'viewer/lib/worldView.js': [
+    ['size: e.metadata', 'emit(\'entity\', { id: e.id, pos: e.position, pitch: e.pitch, yaw: e.yaw })',
+      'emit(\'entity\', { id: e.id, pos: e.position, pitch: e.pitch, yaw: e.yaw, size: e.metadata?.[16] === true ? 0.5 : 1 })']
+  ]
+}
 
 function patchServer () {
-  const file = path.join(publicDir, '..', 'lib', 'mineflayer.js')
+  for (const [file, patches] of Object.entries(SERVER_PATCHES)) patchFile(path.join(publicDir, '..', file), patches)
+}
+
+function patchFile (file, patches) {
   let lib = fs.readFileSync(file, 'utf8')
-  for (const [mark, before, after] of SERVER_PATCHES) {
+  for (const [mark, before, after] of patches) {
     if (lib.includes(mark)) continue
     if (!lib.includes(before)) throw new Error(`the viewer server has no place for ${mark}`)
     lib = lib.replace(before, () => after)
