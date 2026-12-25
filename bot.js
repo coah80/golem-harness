@@ -2579,7 +2579,9 @@ const ok = (res, data) => {
 }
 const err = (res, e) => res.json({ ok: false, error: e.message || String(e) })
 const { surface, swim } = require('./swim')(app, bot, { ok, err })
-const { getOut } = require('./sail')(app, bot, { ok, err, swim })
+const ride = require('./ride')(bot)
+const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride })
+require('./fly')(app, bot, { ok, err, ride })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 

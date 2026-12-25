@@ -1,7 +1,6 @@
 const { Vec3 } = require('vec3')
 const { goals } = require('mineflayer-pathfinder')
 
-const TICK = 50
 const PUSH = 0.04
 const DRAG = 0.9
 const HALF_WIDTH = 0.72
@@ -11,29 +10,16 @@ const BENDS = [0, 12, -12, 25, -25, 40, -40, 60, -60, 85, -85].map(d => d * Math
 const WET = new Set(['water', 'kelp', 'kelp_plant', 'seagrass', 'tall_seagrass', 'bubble_column'])
 const isBoat = e => e && /_(boat|raft)$/.test(e.name || '')
 
-module.exports = (app, bot, { ok, err, swim }) => {
-  const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
+module.exports = (app, bot, { ok, err, swim, ride: { rest, mount, dismount, steer } }) => {
   const water = p => WET.has((bot.blockAt(p) || {}).name)
-  const input = keys => bot._client.write('player_input', { inputs: { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false, ...keys } })
-
-  let corrected = null
-  bot._client.on('vehicle_move', p => {
-    if (isBoat(bot.vehicle)) corrected = new Vec3(p.x, p.y, p.z)
-  })
-
-  bot._client.on('set_passengers', ({ entityId, passengers }) => {
-    const boat = bot.vehicle
-    if (!boat || boat.id !== entityId || passengers.includes(bot.entity.id)) return
-    bot.vehicle = null
-    bot.emit('dismount', boat)
-  })
 
   function fits (x, y, z) {
     for (const dx of [-HALF_WIDTH, HALF_WIDTH]) {
       for (const dz of [-HALF_WIDTH, HALF_WIDTH]) {
         const cell = new Vec3(x + dx, y + 0.1, z + dz).floored()
         const block = bot.blockAt(cell)
-        if (!block || block.boundingBox === 'block') return false
+        const over = bot.blockAt(cell.offset(0, 1, 0))
+        if (!block || !over || block.boundingBox === 'block' || over.boundingBox === 'block') return false
         if (!water(cell) && !water(cell.offset(0, -1, 0))) return false
       }
     }
@@ -84,18 +70,13 @@ module.exports = (app, bot, { ok, err, swim }) => {
     for (let turn = 0; turn < 4 && !boat; turn++) boat = await drop(turn, nearBoat)
     if (!boat) throw new Error('the boat would not go in after four tries')
     if (boat.position.distanceTo(bot.entity.position) > 3) await bot.pathfinder.goto(new goals.GoalNear(boat.position.x, boat.position.y, boat.position.z, 2)).catch(() => {})
-    await bot.activateEntity(boat)
-    for (let i = 0; i < 20 && !bot.vehicle; i++) await rest(100)
-    if (!isBoat(bot.vehicle)) throw new Error('could not get in')
+    await mount(boat)
   }
 
   async function ashore () {
     const boat = bot.vehicle
-    input({ shift: true })
-    await rest(200)
-    input({})
+    await dismount()
     bot.physicsEnabled = true
-    for (let i = 0; i < 10 && bot.vehicle; i++) await rest(100)
     if (!isBoat(boat)) return false
     const blade = bot.inventory.items().find(i => /_sword$/.test(i.name)) || bot.inventory.items().find(i => /_(axe|pickaxe)$/.test(i.name))
     if (blade) await bot.equip(blade, 'hand')
@@ -112,38 +93,16 @@ module.exports = (app, bot, { ok, err, swim }) => {
   }
 
   async function row (x, z, seconds) {
-    const boat = bot.vehicle
-    const until = Date.now() + seconds * 1000
     let speed = 0
-    let why = 'time'
-    let due = Date.now()
-    let at = boat.position.clone()
-    corrected = null
-    bot.physicsEnabled = false
-    while (Date.now() < until) {
-      if (bot.vehicle !== boat) { why = 'thrown out'; break }
-      if (corrected) {
-        at = corrected
-        corrected = null
-        speed = 0
-      }
-      if (Math.hypot(x - at.x, z - at.z) < 2) { why = 'there'; break }
+    const why = await steer((at, pushedBack) => {
+      if (Math.hypot(x - at.x, z - at.z) < 2) return { why: 'there' }
       const heading = openHeading(at, Math.atan2(z - at.z, x - at.x))
-      if (heading === undefined) { why = 'land ahead'; break }
-      speed = speed * DRAG + PUSH
-      at.set(at.x + Math.cos(heading) * speed, at.y, at.z + Math.sin(heading) * speed)
-      const yaw = heading * 180 / Math.PI - 90
-      input({ forward: true })
+      if (heading === undefined) return { why: 'land ahead' }
+      speed = (pushedBack ? 0 : speed) * DRAG + PUSH
+      const to = at.offset(Math.cos(heading) * speed, 0, Math.sin(heading) * speed)
       bot._client.write('steer_boat', { leftPaddle: true, rightPaddle: true })
-      bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw, pitch: 0, onGround: false })
-      bot.entity.position.set(at.x, at.y - RIDER_DROP, at.z)
-      bot.entity.velocity.set(0, 0, 0)
-      bot.entity.yaw = Math.PI - (yaw * Math.PI / 180)
-      due = Math.max(due + TICK, Date.now() - 4 * TICK)
-      if (due > Date.now()) await rest(due - Date.now())
-    }
-    boat.position.update(at)
-    input({})
+      return { at: to, yaw: heading * 180 / Math.PI - 90, keys: { forward: true }, seat: to.offset(0, -RIDER_DROP, 0) }
+    }, seconds)
     bot._client.write('steer_boat', { leftPaddle: false, rightPaddle: false })
     return why
   }
@@ -170,7 +129,5 @@ module.exports = (app, bot, { ok, err, swim }) => {
     }
   })
 
-  bot.on('dismount', () => { bot.physicsEnabled = true })
-
-  return { getOut: async () => { if (bot.vehicle) await ashore() } }
+  return { getOut: async () => { if (isBoat(bot.vehicle)) await ashore() } }
 }

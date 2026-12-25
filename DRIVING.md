@@ -135,7 +135,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 | `/tidy`      | `dry`                               | Mine back every scaffold block the pathfinder/bridging left; `dry=1` counts. |
 | `/craft`     | `item count`                        | Craft (walks to a table within 16, or places+reclaims one). |
 | `/place`     | `name`                              | Place a block on an open spot beside you. |
-| `/lay`       | `plan`                              | **Job.** Build from `plans/<plan>.json`, a list of `[x, y, z, block, {face, half, against}]`. Digs what is in the way, `air` clears a cell. Ends with what is missing or out of reach; run it again after fixing that. |
+| `/lay`       | `plan`                              | **Job.** Build from `plans/<plan>.json`, a list of `[x, y, z, block, {face, half, against, keep}]`. Digs what is in the way, `air` clears a cell, `keep` fills the cell only if it is empty. Ends with what is missing or out of reach; run it again after fixing that. |
 | `/placeitem` | `name x y z face`                   | Place at an exact coordinate; `face=N\|S\|E\|W` sets stair ascend direction. |
 | `/sign`      | `x y z text face item`              | Place a sign AND write it (one editable moment). `text` URL-encoded, `\|` splits lines (≤4, ~15 chars); `face` aims a standing sign; sideways-only reference = wall sign. |
 | `/digat`     | `x y z`                             | Dig one specific block (auto-upgrades pick tier so drops aren't destroyed). |
@@ -179,6 +179,7 @@ Call them through `./body.sh <verb> key=value ...`.
 | `/travel`    | `x z range seconds`                 | Long overland trip; says why it stopped. |
 | `/swim`      | `x y z range seconds` or `up=1`     | Swim, minding breath; `up=1` surfaces. |
 | `/sail`      | `x z seconds` or `off=1`            | Place a boat and row; `off=1` gets out and takes the boat along. |
+| `/fly`       | `x y z seconds` or `off=1`          | Get on a harnessed happy ghast next to you and fly it there; `off=1` lands and steps off. |
 | `/harvest`   | `radius seconds meal`               | Reap every ripe crop around you, replant each one, pick up the drops. `meal=64` then spends up to that much bone meal ripening the rest. |
 | `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). |
 | `/sleep` `/wake` | —                               | Bed in, bed out. |
