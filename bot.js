@@ -65,8 +65,16 @@ try {
     _send(name, data)
     if (name === 'position' || name === 'position_look') _send('tick_end', {})
   }
-  let lastPos = 0, posTimer = null
+  let lastPos = 0, posTimer = null, owesReply = false
   bot._client.write = (name, data) => {
+    if (name === 'teleport_confirm') owesReply = true
+    if (name === 'position_look' && owesReply) {
+      owesReply = false
+      clearTimeout(posTimer)
+      posTimer = null
+      lastPos = Date.now()
+      return _write(name, data)
+    }
     if (name === 'position' || name === 'position_look' || name === 'look') {
       const dt = Date.now() - lastPos
       if (dt < 50) {                                   // coalesce a burst: keep only the latest
@@ -2582,6 +2590,7 @@ const { surface, swim } = require('./swim')(app, bot, { ok, err })
 const ride = require('./ride')(bot)
 const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride })
 require('./fly')(app, bot, { ok, err, ride })
+require('./mounts')(app, bot, { ok, err, ride })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 require('./stash')(app, bot, { ok, err })

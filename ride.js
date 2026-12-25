@@ -3,7 +3,10 @@ const { Vec3 } = require('vec3')
 const TICK = 50
 const ADRIFT = 4
 const DEG = Math.PI / 180
+const WATER = /^(water|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/
 const STILL = { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false }
+
+const isWater = block => WATER.test(block.name)
 
 module.exports = bot => {
   const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -49,6 +52,23 @@ module.exports = bot => {
     if (bot.vehicle !== entity) throw new Error('could not get on')
   }
 
+  const saddled = steed => (steed.equipment || []).some(i => i && i.name === 'saddle')
+
+  async function hold (name) {
+    if ([bot.heldItem, bot.inventory.slots[45]].some(i => i && i.name === name)) return
+    const item = bot.inventory.items().find(i => i.name === name)
+    if (!item) throw new Error(`that needs a ${name}`)
+    await bot.equip(item, 'hand')
+  }
+
+  async function saddle (steed) {
+    if (saddled(steed)) return
+    await hold('saddle')
+    await bot.activateEntity(steed)
+    for (let i = 0; i < 20 && !saddled(steed); i++) await rest(100)
+    if (!saddled(steed)) throw new Error('the saddle did not go on')
+  }
+
   async function dismount () {
     input({ shift: true })
     await rest(200)
@@ -73,7 +93,7 @@ module.exports = bot => {
       if (next.why) { why = next.why; break }
       at = ridden = next.at
       input(next.keys)
-      bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw: next.yaw, pitch: next.pitch || 0, onGround: false })
+      bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw: next.yaw, pitch: next.pitch || 0, onGround: next.onGround || false })
       bot.entity.position.set(next.seat.x, next.seat.y, next.seat.z)
       bot.entity.velocity.set(0, 0, 0)
       bot.entity.yaw = Math.PI - next.yaw * DEG
@@ -86,5 +106,5 @@ module.exports = bot => {
     return why
   }
 
-  return { rest, input, mount, dismount, steer }
+  return { isWater, rest, input, hold, saddle, mount, dismount, steer }
 }

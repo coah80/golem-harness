@@ -11,7 +11,11 @@ module.exports = (bot, { back, orbit, tilt, drop }) => () => {
   const flat = Math.cos(pitch)
   const behind = new Vec3(Math.sin(yaw) * flat, -Math.sin(pitch), Math.cos(yaw) * flat)
   const subject = bot.entity.position.offset(0, EYES - drop, 0)
-  const wall = bot.world.raycast(subject, behind, back, block => block.boundingBox === 'block')
-  const room = wall ? Math.max(1, wall.intersect.distanceTo(subject) - FROM_WALL) : back
+  let wall = null
+  bot.world.raycast(subject, behind, back, (block, ray) => {
+    wall = block.boundingBox === 'block' && ray.intersect(block.shapes, block.position)
+    return !!wall
+  })
+  const room = wall ? Math.max(1, wall.pos.distanceTo(subject) - FROM_WALL) : back
   return { position: subject.plus(behind.scaled(room)).offset(0, -VIEWER_EYES, 0), yaw, pitch }
 }

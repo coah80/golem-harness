@@ -184,6 +184,8 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/swim`      | `x y z range seconds` or `up=1`     | Swim, minding breath; `up=1` surfaces. |
 | `/sail`      | `x z seconds` or `off=1`            | Place a boat and row; `off=1` gets out and takes the boat along. |
 | `/fly`       | `x y z near face speed seconds` or `off=1` | Get on a harnessed happy ghast next to you and fly it there, stopping within `near` blocks and turned to `face`; `off=1` lands and steps off. Towing animals on leads: `speed=0.7` level, `0.4` climbing, or the leads snap. |
+| `/dive`      | `x y z near seconds` or `off=1`     | The same, on a tamed nautilus in water. Puts a saddle from the bag on it first. `off=1` gets off. |
+| `/ride`      | `x z near seconds id` or `off=1`    | Ride the nearest horse, donkey, mule, camel, pig or strider there, around walls, holes, lava and deep drops. Breaks in a wild horse, puts a saddle from the bag on, and holds the carrot or fungus stick a pig or strider needs. Without `x z` it only gets on. |
 | `/harvest`   | `radius seconds meal`               | Reap every ripe crop around you, replant each one, pick up the drops. `meal=64` then spends up to that much bone meal ripening the rest. |
 | `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). |
 | `/sleep` `/wake` | —                               | Bed in, bed out. |
