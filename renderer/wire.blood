@@ -1,0 +1,51 @@
+namespace lens
+
+const HEAD: u64 = 8
+const LARGEST: u64 = 268_435_456
+
+pub struct Message { pub head: std.json.Value, pub body: Vec<u8> }
+
+fn filled(count: u64) -> Option<std.bytes.Bytes> needs { std.sys.Stdio } {
+    let into = std.bytes.Bytes.with_capacity(count)
+    while into.len() < count {
+        let got = try { std.sys.Stdio.read_in_max(mut into, count - into.len())? } catch { _ => 0u64 }
+        if got == 0 { return .None }
+    }
+    .Some(move into)
+}
+
+@inline
+fn length_at(bytes: std.bytes.Bytes, at: u64) -> u64 {
+    bytes.byte(at).to_u64() | (bytes.byte(at + 1).to_u64() << 8) | (bytes.byte(at + 2).to_u64() << 16) | (bytes.byte(at + 3).to_u64() << 24)
+}
+
+fn next_message() -> Option<Message> needs { std.sys.Stdio } {
+    let .Some(sizes) = filled(HEAD) else { return .None }
+    let head = length_at(sizes, 0)
+    let body = length_at(sizes, 4)
+    if head > LARGEST || body > LARGEST { return .None }
+    let .Some(text) = filled(head) else { return .None }
+    let .Some(rest) = filled(body) else { return .None }
+    .Some(Message { head: parse(text.view_of()) ?? std.json.Value.Null, body: std.bytes.Bytes.into_vec(move rest) })
+}
+
+pub fn listen(inbox: std.sync.Channel<Message>) needs { std.sys.Stdio } {
+    loop {
+        let .Some(message) = next_message() else { break }
+        if inbox.send(move message) is .Err(_) { break }
+    }
+    std.sync.Channel.close(inbox)
+}
+
+pub fn quoted(text: str) -> str { std.json.Value.Str(text.clone()).encode() }
+
+pub fn say(head: str, body: [u8]) needs { std.sys.Stdio } {
+    let out = std.bytes.Bytes.with_capacity(HEAD + head.len() + body.len())
+    out.push_u32_le(head.len().to_u32())
+    out.push_u32_le(body.len().to_u32())
+    out.push_str(head)
+    out.push_bytes(body)
+    try { std.sys.Stdio.write_out(out.view_of())? } catch { _ => () }
+}
+
+pub fn complain(text: str) needs { std.sys.Stdio } { say("{\"trouble\":${quoted(text)}}", []) }

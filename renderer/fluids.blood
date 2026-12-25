@@ -1,0 +1,108 @@
+namespace lens
+
+const LEVELS: f32 = 9.0
+const CUBE: f32 = 16.0
+const INSET: f32 = 0.02
+const SOAKED: [str; 5] = ["kelp", "kelp_plant", "seagrass", "tall_seagrass", "bubble_column"]
+const FALLING: u32 = 8
+
+@derive(Copy)
+pub struct Fluid { pub kind: u32, pub calm: u32, pub flow: u32, pub tint: Tint, pub blend: bool, pub glow: bool, pub level: u32 }
+
+fn Studio.watery(mut s: Studio, level: u32) -> Fluid {
+    let calm = s.pictures.find(s.packs, "block/water_still")
+    let flow = s.pictures.find(s.packs, "block/water_flow")
+    Fluid { kind: calm, calm, flow, tint: .Water, blend: true, glow: false, level }
+}
+
+pub fn Studio.fluid(mut s: Studio, id: str, props: Props, drawn: bool) -> Option<Fluid> {
+    let n = named(id)
+    let level = props.number("level")
+    if n.full() == "minecraft:water" { return .Some(s.watery(level)) }
+    if props.is("waterlogged", "true") || (n.space == "minecraft" && listed(SOAKED, n.path)) { return .Some(s.watery(0)) }
+    if n.full() == "minecraft:lava" {
+        let calm = s.pictures.find(s.packs, "block/lava_still")
+        let flow = s.pictures.find(s.packs, "block/lava_flow")
+        return .Some(Fluid { kind: calm, calm, flow, tint: .Plain, blend: false, glow: true, level })
+    }
+    if drawn || props.get("level").is_none() || props.keys.len() > 1 { return .None }
+    let found = s.blocks.particle(s.packs, id, props)
+    let calm = if found == "" { MISSING } else { s.pictures.find(s.packs, found) }
+    .Some(Fluid { kind: calm, calm, flow: calm, tint: .Plain, blend: s.pictures.clarity(calm) == .Blend, glow: false, level })
+}
+
+pub struct Around { pub same: [Option<Fluid>; 27], pub blocked: [bool; 27], pub covers: [u8; 27] }
+
+@inline
+fn near(x: i64, y: i64, z: i64) -> u64 { ((y + 1) * 9 + (z + 1) * 3 + x + 1).to_u64() }
+
+fn height_of(f: Fluid) -> f32 {
+    if f.level >= FALLING { CUBE * 8.0 / LEVELS } else { CUBE * (8 - f.level).to_f32() / LEVELS }
+}
+
+fn Around.level(a: Around, x: i64, z: i64) -> f32 {
+    if a.same[near(x, 0, z)] is .Some(f) { return if a.same[near(x, 1, z)].is_some() { CUBE } else { height_of(f) } }
+    if a.blocked[near(x, 0, z)] { -1.0 } else { 0.0 }
+}
+
+fn Around.corner(a: Around, x: i64, z: i64) -> f32 {
+    let sum: f32 = 0.0
+    let weight: f32 = 0.0
+    for at in [(0i64, 0i64), (0i64, z), (x, 0i64), (x, z)] {
+        let h = a.level(at.0, at.1)
+        if h >= CUBE { return CUBE }
+        if h < 0.0 { continue }
+        let w: f32 = if h >= CUBE * 0.8 { 10.0 } else { 1.0 }
+        sum += h * w
+        weight += w
+    }
+    if weight == 0.0 { 0.0 } else { sum / weight }
+}
+
+pub fn Fluid.faces(f: Fluid, a: Around, mut out: Vec<Face>) {
+    let full = a.same[near(0, 1, 0)].is_some()
+    let nw = if full { CUBE } else { a.corner(-1, -1) }
+    let ne = if full { CUBE } else { a.corner(1, -1) }
+    let sw = if full { CUBE } else { a.corner(-1, 1) }
+    let se = if full { CUBE } else { a.corner(1, 1) }
+    let paint = Face { picture: f.calm, tint: f.tint, blend: f.blend, glow: f.glow, ..sheet(UP, point(0.0, 0.0, 0.0), point(CUBE, CUBE, CUBE), whole()) }
+    let still_wide: f32 = if f.flow == f.calm { 1.0 } else { 0.5 }
+    if !full {
+        let highest = std.f32.max(std.f32.max(nw, ne), std.f32.max(sw, se))
+        let lowest = std.f32.min(std.f32.min(nw, ne), std.f32.min(sw, se))
+        let sloped = highest - lowest > 0.01
+        out.push(Face {
+            corners: [point(0.0, nw, 0.0), point(CUBE, ne, 0.0), point(0.0, sw, CUBE), point(CUBE, se, CUBE)]
+            uvs: if sloped { uv_box(0.0, 0.0, still_wide, still_wide) } else { whole() }
+            picture: if sloped { f.flow } else { f.calm }
+            ..paint
+        })
+    }
+    if a.open(0, -1, 0, DOWN) {
+        let low = sheet(DOWN, point(0.0, INSET, 0.0), point(CUBE, CUBE, CUBE), whole())
+        out.push(Face { corners: low.corners, normal: low.normal, ..paint })
+    }
+    let walls: [(u8, i64, i64, f32, f32); 4] = [(NORTH, 0, -1, ne, nw), (SOUTH, 0, 1, sw, se), (WEST, -1, 0, nw, sw), (EAST, 1, 0, se, ne)]
+    for wall in walls {
+        if !a.open(wall.1, 0, wall.2, wall.0) { continue }
+        let side = sheet(wall.0, point(INSET, 0.0, INSET), point(CUBE - INSET, CUBE, CUBE - INSET), whole())
+        let c = side.corners
+        out.push(Face {
+            corners: [point(c[0].x, wall.3, c[0].z), point(c[1].x, wall.4, c[1].z), c[2], c[3]]
+            uvs: [
+                Spot { u: 0.0, v: (1.0 - wall.3 / CUBE) * still_wide }
+                Spot { u: still_wide, v: (1.0 - wall.4 / CUBE) * still_wide }
+                Spot { u: 0.0, v: still_wide }
+                Spot { u: still_wide, v: still_wide }
+            ]
+            normal: side.normal
+            picture: f.flow
+            ..paint
+        })
+    }
+}
+
+fn Around.open(a: Around, x: i64, y: i64, z: i64, side: u8) -> bool {
+    let at = near(x, y, z)
+    a.same[at].is_none() && (a.covers[at] >> opposite(side)) & 1 == 0
+}

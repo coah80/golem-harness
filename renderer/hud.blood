@@ -1,0 +1,242 @@
+namespace lens
+
+const PLAIN_W: u64 = 320
+const PLAIN_H: u64 = 240
+const DEEP: f32 = 0.0001
+const WHITE: u32 = 0xffffff
+const LEVEL_GREEN: u32 = 0x80ff20
+const INK: str = "golem:white"
+const VEIL: str = "golem:veil"
+const LINE: f32 = 9.0
+const CHAT_WIDTH: f32 = 320.0
+const STEP: f32 = 8.0
+
+const OLD_SPRITES: [(str, str, [f32; 4]); 17] = [
+    ("heart/container", "icons", [16.0, 0.0, 9.0, 9.0]), ("heart/full", "icons", [52.0, 0.0, 9.0, 9.0]),
+    ("heart/half", "icons", [61.0, 0.0, 9.0, 9.0]), ("food_empty", "icons", [16.0, 27.0, 9.0, 9.0]),
+    ("food_full", "icons", [52.0, 27.0, 9.0, 9.0]), ("food_half", "icons", [61.0, 27.0, 9.0, 9.0]),
+    ("armor_empty", "icons", [16.0, 9.0, 9.0, 9.0]), ("armor_half", "icons", [25.0, 9.0, 9.0, 9.0]),
+    ("armor_full", "icons", [34.0, 9.0, 9.0, 9.0]), ("air", "icons", [16.0, 18.0, 9.0, 9.0]),
+    ("air_bursting", "icons", [25.0, 18.0, 9.0, 9.0]), ("crosshair", "icons", [0.0, 0.0, 15.0, 15.0]),
+    ("experience_bar_background", "icons", [0.0, 64.0, 182.0, 5.0]),
+    ("experience_bar_progress", "icons", [0.0, 69.0, 182.0, 5.0]),
+    ("hotbar", "widgets", [0.0, 0.0, 182.0, 22.0]), ("hotbar_selection", "widgets", [0.0, 22.0, 24.0, 22.0]),
+    ("hotbar_offhand_left", "widgets", [24.0, 22.0, 29.0, 24.0])
+]
+
+@derive(Copy)
+struct Sprite { picture: u32, uvs: [Spot; 4], w: f32, h: f32 }
+
+struct Easel { under: Batch, icons: Batch, over: Batch, scale: f32, w: f32, h: f32 }
+
+pub fn Studio.ready_hud(mut s: Studio) {
+    s.pictures.put(INK, 1, 1, [0xffffffff])
+    s.pictures.put(VEIL, 1, 1, [0x80000000])
+}
+
+fn Studio.sprite(mut s: Studio, name: str) -> Option<Sprite> {
+    let id = "minecraft:gui/sprites/hud/$name"
+    if s.pictures.placed(id).is_some() || s.packs.has_picture(id) {
+        let picture = s.pictures.find(s.packs, id)
+        let w = s.pictures.all[picture.to_u64()].w.to_f32()
+        return .Some(Sprite { picture, uvs: whole(), w, h: s.pictures.all[picture.to_u64()].h.to_f32() })
+    }
+    for (known, old, box) in OLD_SPRITES {
+        if known != name { continue }
+        let picture = s.pictures.find(s.packs, "gui/$old")
+        let uvs = uv_box(box[0] / 256.0, box[1] / 256.0, (box[0] + box[2]) / 256.0, (box[1] + box[3]) / 256.0)
+        return .Some(Sprite { picture, uvs, w: box[2], h: box[3] })
+    }
+    .None
+}
+
+fn gui_scale(w: u64, h: u64) -> f32 { std.num.max(std.num.min(w / PLAIN_W, h / PLAIN_H), 1).to_f32() }
+
+fn flat_tris(corners: [Corner; 4], picture: u32, color: u32, w: f32, h: f32) -> [Option<Tri>; 2] {
+    [
+        tri(corners[0], corners[2], corners[3], picture, 0, color, w, h)
+        tri(corners[0], corners[3], corners[1], picture, 0, color, w, h)
+    ]
+}
+
+fn Easel.stamp(mut e: Easel, above: bool, s: Sprite, x: f32, y: f32, w: f32, h: f32, color: u32) {
+    let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, 1.0); 4]
+    for i in 0u64..4 {
+        let right = x + (if i % 2 == 1 { w } else { 0.0 })
+        let down = y + (if i > 1 { h } else { 0.0 })
+        corners[i] = Corner.new(right * e.scale, down * e.scale, 1.0, s.uvs[i].u, s.uvs[i].v, 1.0)
+    }
+    for t in flat_tris(corners, s.picture, color, e.w, e.h) {
+        if above { e.over.put(t, true, 0.0) } else { e.under.put(t, true, 0.0) }
+    }
+}
+
+fn Studio.stamp(mut s: Studio, mut e: Easel, name: str, x: f32, y: f32) {
+    if s.sprite(name) is .Some(found) { e.stamp(false, found, x, y, found.w, found.h, WHITE) }
+}
+
+fn Studio.cut_stamp(mut s: Studio, mut e: Easel, name: str, x: f32, y: f32, share: f32) {
+    let .Some(found) = s.sprite(name) else { return }
+    let u = found.uvs[0].u + (found.uvs[1].u - found.uvs[0].u) * share
+    let uvs = uv_box(found.uvs[0].u, found.uvs[0].v, u, found.uvs[2].v)
+    e.stamp(false, Sprite { uvs, ..found }, x, y, found.w * share, found.h, WHITE)
+}
+
+fn Studio.patch(s: Studio, id: str) -> Sprite {
+    Sprite { picture: s.pictures.placed(id) ?? MISSING, uvs: whole(), w: 1.0, h: 1.0 }
+}
+
+fn Studio.lettered(s: Studio, mut e: Easel, line: str, left: f32, top: f32, color: u32) {
+    let x = left
+    for letter in s.font.letters(line) {
+        if letter.w > 0.0 {
+            let one = Sprite { picture: letter.picture, uvs: letter.uvs, w: letter.w, h: letter.h }
+            e.stamp(true, one, x, top + letter.drop, letter.w, letter.h, color)
+        }
+        x += letter.advance
+    }
+}
+
+fn Studio.write(s: Studio, mut e: Easel, line: str, x: f32, y: f32, color: u32) {
+    s.lettered(mut e, line, x + 1.0, y + 1.0, (color >> 2) & 0x3f3f3f)
+    s.lettered(mut e, line, x, y, color)
+}
+
+fn Studio.icon(mut s: Studio, mut e: Easel, id: str, x: f32, y: f32) {
+    let look = s.item(id)
+    let upright = shifted(-8.0, -8.0, -8.0)
+    let place = if look.flat { upright } else { look.gui ?? upright }
+    for f in look.faces {
+        let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, 1.0); 4]
+        let light: f32 = if f.shade && !f.glow { shading(f.normal) } else { 1.0 }
+        for i in 0u64..4 {
+            let p = place.put(f.corners[i])
+            corners[i] = Corner.new((x + 8.0 + p.x) * e.scale, (y + 8.0 - p.y) * e.scale, 1.0 + p.z * DEEP, f.uvs[i].u, f.uvs[i].v, light)
+        }
+        for t in flat_tris(corners, f.picture, s.palette.shades(.Null).color(f.tint), e.w, e.h) { e.icons.put(t, false, 0.0) }
+    }
+}
+
+fn Studio.slot(mut s: Studio, mut e: Easel, v: std.json.Value, x: f32, y: f32) {
+    let id = text_of(v, "id")
+    if id == "" { return }
+    s.icon(mut e, id, x, y)
+    let worn = number_of(v, "left", 1.0)
+    if worn < 1.0 {
+        let ink = s.patch(INK)
+        let share = std.f32.clamp(worn, 0.0, 1.0)
+        let red = std.f32.min(2.0 - 2.0 * share, 1.0) * 255.0
+        let green = std.f32.min(2.0 * share, 1.0) * 255.0
+        e.stamp(true, ink, x + 2.0, y + 13.0, 13.0, 2.0, 0)
+        e.stamp(true, ink, x + 2.0, y + 13.0, std.f32.floor(13.0 * share + 0.5), 1.0, rgb(red.to_u32(), green.to_u32(), 0))
+    }
+    let count = whole_of(v, "count", 1)
+    if count > 1 { s.write(mut e, "$count", x + 17.0 - s.font.width("$count"), y + 9.0, WHITE) }
+}
+
+fn Studio.hotbar(mut s: Studio, mut e: Easel, v: std.json.Value, middle: f32, bottom: f32) {
+    let left = middle - 91.0
+    s.stamp(mut e, "hotbar", left, bottom - 22.0)
+    s.stamp(mut e, "hotbar_selection", left - 1.0 + whole_of(v, "selected", 0).to_f32() * 20.0, bottom - 23.0)
+    if v.get_view("slots") is .Some(slots) {
+        for i in 0..slots.len() {
+            if slots.at_view(i) is .Some(one) { s.slot(mut e, one, left + 3.0 + i.to_f32() * 20.0, bottom - 19.0) }
+        }
+    }
+    if v.get_view("offhand") is .Some(held) && text_of(held, "id") != "" {
+        s.stamp(mut e, "hotbar_offhand_left", left - 29.0, bottom - 23.0)
+        s.slot(mut e, held, left - 26.0, bottom - 19.0)
+    }
+}
+
+fn Studio.gauge(mut s: Studio, mut e: Easel, names: [str; 3], amount: i64, x: f32, y: f32, leftward: bool) {
+    for i in 0i64..10 {
+        let at = x + (if leftward { -i.to_f32() * STEP - 9.0 } else { i.to_f32() * STEP })
+        if names[0] != "" { s.stamp(mut e, names[0], at, y) }
+        if i * 2 + 1 < amount { s.stamp(mut e, names[1], at, y) }
+        if i * 2 + 1 == amount { s.stamp(mut e, names[2], at, y) }
+    }
+}
+
+fn Studio.vitals(mut s: Studio, mut e: Easel, v: std.json.Value, middle: f32, bottom: f32) {
+    let left = middle - 91.0
+    s.stamp(mut e, "experience_bar_background", left, bottom - 29.0)
+    let progress = std.f32.clamp(number_of(v, "progress", 0.0), 0.0, 1.0)
+    if progress > 0.0 { s.cut_stamp(mut e, "experience_bar_progress", left, bottom - 29.0, progress) }
+    let level = whole_of(v, "level", 0)
+    if level > 0 {
+        let x = std.f32.floor(middle - s.font.width("$level") / 2.0)
+        for (dx, dy) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            s.lettered(mut e, "$level", x + dx, bottom - 35.0 + dy, 0)
+        }
+        s.lettered(mut e, "$level", x, bottom - 35.0, LEVEL_GREEN)
+    }
+    let most = std.num.max(whole_of(v, "most", 20), 1)
+    let health = std.f32.ceil(number_of(v, "health", 0.0)).to_i64()
+    let rows = (most + 19) / 20
+    let step = std.num.max(10 - (rows - 2), 3)
+    for i in 0..(most + 1) / 2 {
+        let x = left + (i % 10).to_f32() * STEP
+        let y = bottom - 39.0 - (i / 10 * step).to_f32()
+        s.stamp(mut e, "heart/container", x, y)
+        if i * 2 + 1 < health { s.stamp(mut e, "heart/full", x, y) }
+        if i * 2 + 1 == health { s.stamp(mut e, "heart/half", x, y) }
+    }
+    s.gauge(mut e, ["food_empty", "food_full", "food_half"], whole_of(v, "food", 0), middle + 91.0, bottom - 39.0, true)
+    let armor = whole_of(v, "armor", 0)
+    let above = bottom - 49.0 - ((rows - 1) * step).to_f32()
+    if armor > 0 { s.gauge(mut e, ["armor_empty", "armor_full", "armor_half"], armor, left, above, false) }
+    let air = whole_of(v, "air", 20)
+    if air < 20 { s.gauge(mut e, ["", "air", "air_bursting"], air, middle + 91.0, bottom - 49.0, true) }
+}
+
+fn Studio.wrapped(s: Studio, line: str, width: f32) -> Vec<str> {
+    let out: Vec<str> = []
+    let row = ""
+    for word in line.split(" ") {
+        let longer = if row == "" { word.clone() } else { "$row $word" }
+        if row != "" && s.font.width(longer) > width {
+            out.push(row.clone())
+            row = word.clone()
+        } else {
+            row = longer
+        }
+    }
+    out.push(row)
+    out
+}
+
+fn Studio.caption(s: Studio, mut e: Easel, line: str, x: f32, y: f32, width: f32) {
+    e.stamp(true, s.patch(VEIL), x, y, width, LINE, WHITE)
+    s.write(mut e, line, x + 2.0, y + 1.0, WHITE)
+}
+
+pub fn Studio.hud(mut s: Studio, v: std.json.Value, mut canvas: Canvas) needs { std.tasks.Tasks } {
+    let scale = gui_scale(canvas.w, canvas.h)
+    let e = Easel {
+        under: Batch.new(canvas.h)
+        icons: Batch.new(canvas.h)
+        over: Batch.new(canvas.h)
+        scale
+        w: canvas.w.to_f32()
+        h: canvas.h.to_f32()
+    }
+    let bottom = std.f32.floor(e.h / scale)
+    let middle = std.f32.floor(e.w / scale / 2.0)
+    if flag_of(v, "crosshair") { s.stamp(mut e, "crosshair", middle - 7.0, std.f32.floor(bottom / 2.0) - 7.0) }
+    if has(v, "health") {
+        s.hotbar(mut e, v, middle, bottom)
+        s.vitals(mut e, v, middle, bottom)
+    }
+    let title = text_of(v, "title")
+    if title != "" { s.caption(mut e, title, 2.0, 2.0, s.font.width(title) + 4.0) }
+    let width = std.f32.min(CHAT_WIDTH, e.w / scale - 8.0)
+    let lines: Vec<str> = []
+    for line in texts_of(v, "captions") { lines.append_move(s.wrapped(line, width - 4.0)) }
+    for i in 0..lines.len() { s.caption(mut e, lines[i], 2.0, bottom - 60.0 - LINE * (lines.len() - i).to_f32(), width) }
+    let clear = Haze { start: 1.0e9, stop: 2.0e9, color: 0 }
+    let bare: Vec<Batch> = []
+    paint(bare, e.under, s.pictures, clear, mut canvas)
+    paint([e.icons], Batch.new(canvas.h), s.pictures, clear, mut canvas)
+    paint(bare, e.over, s.pictures, clear, mut canvas)
+}

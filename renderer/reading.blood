@@ -1,0 +1,117 @@
+namespace lens
+
+pub fn parse(bytes: [u8]) -> Option<std.json.Value> {
+    let from: u64 = if bytes.len() > 2 && bytes[0] == 0xef && bytes[1] == 0xbb { 3 } else { 0 }
+    let strict: Option<std.json.Value> = try { .Some(std.json.Value.parse_bytes(bytes[from..])?) } catch { std.json.Bad { .. } => .None }
+    if strict.is_some() { return strict }
+    try { .Some(std.json.Value.parse_bytes(relaxed(bytes[from..]))?) } catch { std.json.Bad { .. } => .None }
+}
+
+fn relaxed(bytes: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let quoted = false
+    let i: u64 = 0
+    while i < bytes.len() {
+        let c = bytes[i]
+        let next: u8 = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 }
+        if quoted {
+            out.push(c)
+            if c == '\\' && i + 1 < bytes.len() {
+                out.push(next)
+                i += 1
+            }
+            if c == '"' { quoted = false }
+        } else if c == '/' && next == '/' {
+            while i < bytes.len() && bytes[i] != '\n' { i += 1 }
+        } else if c == '/' && next == '*' {
+            i += 2
+            while i + 1 < bytes.len() && !(bytes[i] == '*' && bytes[i + 1] == '/') { i += 1 }
+            i += 1
+        } else {
+            if c == '"' { quoted = true }
+            if c == '}' || c == ']' { drop_comma(mut out) }
+            out.push(c)
+        }
+        i += 1
+    }
+    out
+}
+
+fn drop_comma(mut out: Vec<u8>) {
+    let end = out.len()
+    while end > 0 && (out[end - 1] is ' ' | '\n' | '\r' | '\t') { end -= 1 }
+    if end > 0 && out[end - 1] == ',' { out.truncate(end - 1) }
+}
+
+pub fn text_of(v: std.json.Value, key: str) -> str {
+    if v.get_view(key) is .Some(x) { plain_text(x) } else { "" }
+}
+
+pub fn plain_text(v: std.json.Value) -> str {
+    match v {
+        .Str(s) => s.clone()
+        .Bool(b) => if b { "true" } else { "false" }
+        .Number(_) => v.encode()
+        _ => ""
+    }
+}
+
+pub fn number_of(v: std.json.Value, key: str, otherwise: f32) -> f32 {
+    if v.get_view(key) is .Some(x) { plain_number(x, otherwise) } else { otherwise }
+}
+
+pub fn plain_number(v: std.json.Value, otherwise: f32) -> f32 {
+    if v.as_f64() is .Some(n) { n.to_f32() } else { otherwise }
+}
+
+pub fn whole_of(v: std.json.Value, key: str, otherwise: i64) -> i64 {
+    if v.get_view(key) is .Some(x) && x.as_f64() is .Some(n) { n.to_i64() } else { otherwise }
+}
+
+pub fn flag_of(v: std.json.Value, key: str) -> bool {
+    if v.get_view(key) is .Some(x) && x.as_bool() is .Some(b) { b } else { false }
+}
+
+pub fn numbers_in(v: std.json.Value) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for i in 0..v.len() {
+        if v.is_array() && v.at_view(i) is .Some(x) { out.push(plain_number(x, 0.0)) }
+    }
+    out
+}
+
+pub fn numbers_of(v: std.json.Value, key: str) -> Vec<f32> {
+    if v.get_view(key) is .Some(x) { numbers_in(x) } else { [] }
+}
+
+pub fn point_of(v: std.json.Value, key: str, otherwise: Point) -> Point {
+    let n = numbers_of(v, key)
+    if n.len() < 3 { otherwise } else { point(n[0], n[1], n[2]) }
+}
+
+pub fn texts_of(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if v.get_view(key) is .Some(list) {
+        for i in 0..list.len() {
+            if list.is_array() && list.at_view(i) is .Some(x) { out.push(plain_text(x)) }
+        }
+    }
+    out
+}
+
+pub fn has(v: std.json.Value, key: str) -> bool { v.get_view(key).is_some() }
+
+pub fn color_of(v: std.json.Value, key: str) -> Option<u32> {
+    let .Some(x) = v.get_view(key) else { return .None }
+    if x.as_f64() is .Some(n) { return .Some((n.to_i64() & 0xffffff).to_u32()) }
+    let digits = plain_text(x).replace("#", "")
+    if digits.len() < 6 { return .None }
+    let color: u32 = 0
+    for i in digits.len() - 6..digits.len() { color = color * 16 + hex_digit(digits.byte(i)) }
+    .Some(color)
+}
+
+pub fn hex_digit(c: u8) -> u32 {
+    let low = std.text.ascii_lower(c)
+    if low >= '0' && low <= '9' { (low - '0').to_u32() } else if low >= 'a' && low <= 'f' { (low - 'a').to_u32() + 10 } else { 0 }
+}

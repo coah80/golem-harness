@@ -1,0 +1,128 @@
+namespace lens
+
+const FLAT_DEPTH: f32 = 8.0
+const LAYER_GAP: f32 = 0.05
+
+struct Pick { model: str, tints: Vec<Tint> }
+
+pub struct Look { pub flat: bool, pub faces: Vec<Face>, pub gui: Option<Place> }
+
+fn item_tint(v: std.json.Value) -> Tint {
+    match named(text_of(v, "type")).path {
+        "grass" => .Grass
+        "constant" => .Fixed(color_of(v, "value") ?? 0xffffff)
+        _ => .Fixed(color_of(v, "default") ?? 0xffffff)
+    }
+}
+
+fn first_case(node: std.json.Value, list: str) -> std.json.Value {
+    if node.get_view("fallback") is .Some(fallback) { return fallback.to_owned() }
+    if node.get_view(list) is .Some(cases) && cases.at_view(0) is .Some(first) && first.get_view("model") is .Some(model) {
+        return model.to_owned()
+    }
+    .Null
+}
+
+fn settled(node: std.json.Value, mut out: Vec<Pick>) {
+    match named(text_of(node, "type")).path {
+        "model" => {
+            let tints: Vec<Tint> = []
+            if node.get_view("tints") is .Some(list) {
+                for i in 0..list.len() {
+                    if list.at_view(i) is .Some(t) { tints.push(item_tint(t)) }
+                }
+            }
+            out.push(Pick { model: text_of(node, "model"), tints })
+        }
+        "special" => out.push(Pick { model: text_of(node, "base"), tints: [] })
+        "condition" => {
+            if node.get_view("on_false") is .Some(plain) { settled(plain, mut out) }
+        }
+        "select" => settled(first_case(node, "cases"), mut out)
+        "range_dispatch" => settled(first_case(node, "entries"), mut out)
+        "composite" => {
+            if node.get_view("models") is .Some(models) {
+                for i in 0..models.len() {
+                    if models.at_view(i) is .Some(one) { settled(one, mut out) }
+                }
+            }
+        }
+        _ => ()
+    }
+}
+
+fn Studio.picks(s: Studio, id: str) -> Vec<Pick> {
+    if s.packs.json(asset("items", id, ".json")) is .Some(described) {
+        let out: Vec<Pick> = []
+        if described.get_view("model") is .Some(model) { settled(model, mut out) }
+        return out
+    }
+    let n = named(id)
+    [Pick { model: "${n.space}:item/${n.path}", tints: [] }]
+}
+
+fn layer_index(key: str) -> Option<i64> {
+    let digits = key.strip_prefix("layer") ?? ""
+    let found = std.text.parse_i64(digits) ?? -1
+    if found < 0 { .None } else { .Some(found) }
+}
+
+fn Studio.flat(mut s: Studio, textures: Vec<Cloth>, dyes: Dyes) -> Vec<Face> {
+    let out: Vec<Face> = []
+    for cloth in textures {
+        let .Some(layer) = layer_index(cloth.key) else { continue }
+        let (texture, _) = texture_named(textures, "#${cloth.key}", false)
+        let picture = if texture == "" { MISSING } else { s.pictures.find(s.packs, texture) }
+        let z = FLAT_DEPTH + out.len().to_f32() * LAYER_GAP
+        out.push(Face {
+            corners: [point(0.0, 16.0, z), point(16.0, 16.0, z), point(0.0, 0.0, z), point(16.0, 0.0, z)]
+            uvs: whole()
+            normal: point(0.0, 1.0, 0.0)
+            picture
+            tint: dyes.tint(layer, false)
+            blend: s.pictures.clarity(picture) == .Blend
+            shade: false
+        })
+    }
+    out
+}
+
+const USUAL: [(str, str); 7] = [
+    ("facing", "north"), ("type", "single"), ("rotation", "8"), ("part", "foot"), ("axis", "y"), ("half", "bottom"),
+    ("lit", "false")
+]
+
+pub fn Studio.block_faces(mut s: Studio, id: str) -> Vec<Face> {
+    let props = Props.of(USUAL)
+    if id.ends_with("_wall") || mentions(id, ["fence", "pane", "bars"]) { props.set("up", "true") }
+    let baked = s.bake(id, props, [])
+    if baked.choices.is_empty() { [] } else { baked.choices[0].faces.clone() }
+}
+
+pub fn is_shield(id: str) -> bool { named(id).path == "shield" }
+
+fn Studio.shield(mut s: Studio) -> Vec<Face> {
+    s.dressed("shield", [], ["entity/shield/shield_base_nopattern", "entity/shield_base_nopattern"], scaled(1.0, -1.0, -1.0), .Plain)
+}
+
+fn Studio.item_look(mut s: Studio, id: str) -> Look {
+    let gui: Option<Place> = .None
+    for pick in s.picks(id) {
+        let model = s.blocks.based_on(s.packs, pick.model, 0)
+        if model.gui is .Some(own) { gui = .Some(own) }
+        let dyes = Dyes { own: pick.tints.clone(), ..Dyes.of(id) }
+        if is_shield(id) { break }
+        let flat = s.flat(model.textures, dyes)
+        if !flat.is_empty() { return Look { flat: true, faces: flat, gui } }
+        if model.is_shaped() { return Look { flat: false, faces: s.blocks.faces(s.packs, mut s.pictures, pick.model, dyes), gui } }
+    }
+    Look { flat: false, faces: if is_shield(id) { s.shield() } else { s.block_faces(id) }, gui }
+}
+
+pub fn Studio.item(mut s: Studio, id: str) -> Look {
+    let key = full(id)
+    if s.items.lookup_str(key) is .Some(known) { return known }
+    let made = s.item_look(key)
+    s.items.insert(key, made.clone())
+    made
+}

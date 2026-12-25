@@ -1,0 +1,197 @@
+namespace lens
+
+const MOST_ENTRIES: u64 = 400_000
+const MOST_ARCHIVE: u64 = 1_073_741_824
+const MOST_FILE: u64 = 134_217_728
+
+@derive(Eq)
+pub struct Name { pub space: str, pub path: str }
+
+struct Hidden { space: str, path: str }
+
+struct Layer { archive: zip.Archive, files: Map<str, u64>, hidden: Vec<Hidden> }
+
+pub struct Packs { pub format: u32, layers: Vec<Layer>, scratch: zip.DecodeScratch }
+
+pub fn named(id: str) -> Name {
+    let cut = id.find(":") ?? id.len()
+    if cut == id.len() { return Name { space: "minecraft", path: id.clone() } }
+    Name { space: id[0..cut].clone(), path: id[cut + 1..].clone() }
+}
+
+pub fn Name.full(n: Name) -> str { "${n.space}:${n.path}" }
+
+pub fn full(id: str) -> str { if id.contains(":") { id.clone() } else { "minecraft:$id" } }
+
+pub fn asset(kind: str, id: str, extension: str) -> str {
+    let n = named(id)
+    "assets/${n.space}/$kind/${n.path}$extension"
+}
+
+fn allowance() -> zip.Options {
+    zip.Options {
+        max_entries: MOST_ENTRIES
+        max_archive_bytes: MOST_ARCHIVE
+        max_entry_bytes: MOST_FILE
+        max_inflated_bytes: MOST_ARCHIVE * 4
+        max_inflate_bytes: MOST_FILE
+    }
+}
+
+fn wanted(path: str) -> bool {
+    if path.ends_with("/") { return false }
+    path == "pack.mcmeta" || path == "version.json" || path.contains("assets/") || path.contains("data/")
+}
+
+fn open_archive(file: str) -> zip.Archive needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let bytes = std.sys.Fs.read(file)?
+    let kept = zip.Archive.new()
+    for entry in move zip.Archive.from_bytes_with(bytes, allowance())?.into_entries() {
+        if wanted(entry.path) { kept.put_entry(move entry)? }
+    }
+    kept
+}
+
+fn json_in(archive: zip.Archive, path: str) -> Option<std.json.Value> {
+    let bytes = archive.bytes(path, allowance()) ?? []
+    if bytes.is_empty() { .None } else { parse(bytes) }
+}
+
+fn single(v: std.json.Value, otherwise: f32) -> f32 {
+    if v.is_array() {
+        if v.at_view(0) is .Some(x) { plain_number(x, otherwise) } else { otherwise }
+    } else {
+        plain_number(v, otherwise)
+    }
+}
+
+fn covers_format(entry: std.json.Value, format: f32) -> bool {
+    let highest: f32 = 1.0e9
+    if entry.get_view("min_format") is .Some(low) {
+        let top = if entry.get_view("max_format") is .Some(high) { single(high, highest) } else { highest }
+        return format >= single(low, 0.0) && format <= top
+    }
+    let .Some(formats) = entry.get_view("formats") else { return true }
+    if formats.is_number() { return plain_number(formats, 0.0) == format }
+    if formats.is_array() {
+        let n = numbers_in(formats)
+        return n.len() < 2 || (format >= n[0] && format <= n[1])
+    }
+    format >= number_of(formats, "min_inclusive", 0.0) && format <= number_of(formats, "max_inclusive", highest)
+}
+
+fn overlay_roots(about: std.json.Value, format: u32) -> Vec<str> {
+    let roots: Vec<str> = []
+    if about.get_view("overlays") is .Some(overlays) && overlays.get_view("entries") is .Some(entries) {
+        for i in 0..entries.len() {
+            if entries.at_view(i) is .Some(entry) && covers_format(entry, format.to_f32()) {
+                roots.push("${text_of(entry, "directory")}/")
+            }
+        }
+    }
+    roots.reverse()
+    roots.push("")
+    roots
+}
+
+fn hidden_in(about: std.json.Value) -> Vec<Hidden> {
+    let out: Vec<Hidden> = []
+    if about.get_view("filter") is .Some(filter) && filter.get_view("block") is .Some(blocks) {
+        for i in 0..blocks.len() {
+            if blocks.at_view(i) is .Some(block) {
+                out.push(Hidden { space: text_of(block, "namespace"), path: text_of(block, "path") })
+            }
+        }
+    }
+    out
+}
+
+fn layer_from(move archive: zip.Archive, format: u32) -> Layer {
+    let about = json_in(archive, "pack.mcmeta") ?? std.json.Value.Null
+    let roots = overlay_roots(about, format)
+    let files: Map<str, u64> = []
+    let ranks: Map<str, u64> = []
+    let index: u64 = 0
+    for entry in archive.entries() {
+        for rank in 0..roots.len() {
+            if !entry.path.starts_with(roots[rank]) { continue }
+            let path = entry.path[roots[rank].len()..].clone()
+            if !path.starts_with("assets/") && !path.starts_with("data/") { continue }
+            if (ranks.lookup_str(path) ?? 1_000_000) > rank {
+                files.insert(path.clone(), index)
+                ranks.insert(path, rank)
+            }
+            break
+        }
+        index += 1
+    }
+    Layer { archive: move archive, files, hidden: hidden_in(about) }
+}
+
+fn fits(pattern: str, words: str) -> bool {
+    if pattern == "" { return true }
+    try { regex.Matcher.compile(pattern, regex.CompileOptions {})?.matches(words) } catch { regex.Refused { .. } => false }
+}
+
+fn Layer.hides(l: Layer, path: str) -> bool {
+    if l.hidden.is_empty() || !path.starts_with("assets/") { return false }
+    let rest = path["assets/".len()..].clone()
+    let cut = rest.find("/") ?? rest.len()
+    if cut == rest.len() { return false }
+    l.hidden.any { h => fits(h.space, rest[0..cut]) && fits(h.path, rest[cut + 1..]) }
+}
+
+fn game_format(jar: zip.Archive) -> u32 {
+    let about = json_in(jar, "version.json") ?? std.json.Value.Null
+    let .Some(pack) = about.get_view("pack_version") else { return 0 }
+    let major = if pack.is_number() { plain_number(pack, 0.0) } else { number_of(pack, "resource_major", number_of(pack, "resource", 0.0)) }
+    major.to_u32()
+}
+
+pub fn Packs.open(jar: str) -> Packs needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let archive = open_archive(jar)?
+    let format = game_format(archive)
+    Packs { format, layers: [layer_from(move archive, format)], scratch: zip.DecodeScratch.new() }
+}
+
+pub fn Packs.add(mut p: Packs, file: str) needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    p.layers.push(layer_from(open_archive(file)?, p.format))
+}
+
+fn Packs.layer_of(p: Packs, path: str) -> Option<u64> {
+    let i = p.layers.len()
+    while i > 0 {
+        i -= 1
+        if p.layers[i].files.contains_str(path) { return .Some(i) }
+        if p.layers[i].hides(path) { return .None }
+    }
+    .None
+}
+
+pub fn Packs.has(p: Packs, path: str) -> bool { p.layer_of(path).is_some() }
+
+pub fn Packs.read(p: Packs, path: str) -> Option<Vec<u8>> {
+    let .Some(i) = p.layer_of(path) else { return .None }
+    let .Some(index) = p.layers[i].files.lookup_str(path) else { return .None }
+    try { .Some(p.layers[i].archive.bytes_at(index, allowance())?) } catch { _ => .None }
+}
+
+pub fn Packs.json(p: Packs, path: str) -> Option<std.json.Value> {
+    if p.read(path) is .Some(bytes) { parse(bytes) } else { .None }
+}
+
+pub fn Packs.list(p: Packs, folder: str, extension: str) -> Vec<str> {
+    let seen: Map<str, bool> = []
+    let out: Vec<str> = []
+    let i = p.layers.len()
+    while i > 0 {
+        i -= 1
+        for path in p.layers[i].files.keys_view() {
+            if path.contains(folder) && path.ends_with(extension) && !seen.contains_str(path) {
+                seen.insert(path.clone(), true)
+                out.push(path.clone())
+            }
+        }
+    }
+    out
+}

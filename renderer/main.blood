@@ -1,0 +1,156 @@
+namespace lens
+
+const QUEUE: u64 = 256
+const PAUSE: u64 = 20_000_000
+const SECOND: f32 = 1.0e9
+const MOST_SIDE: i64 = 4096
+
+struct Order { v: std.json.Value, until: u64 }
+
+struct Desk { stages: Vec<Stage>, orders: Vec<Order>, hud: std.json.Value, drawn: u64, settled: bool, idle: bool }
+
+fn Desk.opened(mut d: Desk, v: std.json.Value) needs { std.sys.Fs, std.sys.Stdio } {
+    d.stages.clear()
+    d.settled = false
+    try { d.stages.push(Stage.open(v)?) } catch {
+        std.sys.IoError { path, .. } => complain("cannot read $path")
+        _ => complain("cannot open the game files")
+    }
+}
+
+fn Desk.heard(mut d: Desk, m: Message) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } {
+    let task = text_of(m.head, "do")
+    match task {
+        "open" => { return d.opened(m.head) }
+        "close" => {
+            d.stages.clear()
+            return
+        }
+        "hud" => {
+            d.hud = m.head.clone()
+            return
+        }
+        "frame" => {
+            let patience = std.num.max(whole_of(m.head, "patience", 0), 0).to_u64() * 1_000_000
+            d.orders.push(Order { v: m.head.clone(), until: std.sys.Clock.now() + patience })
+            return
+        }
+        _ => ()
+    }
+    if d.stages.is_empty() { return }
+    d.settled = false
+    d.stages[0].take(task, m)
+}
+
+fn Stage.take(mut s: Stage, task: str, m: Message) needs { std.sys.Stdio } {
+    match task {
+        "learn" => s.learn(m.head)
+        "biomes" => s.biomes(m.head)
+        "column" => s.column(m.head, m.body)
+        "forget" => s.forget(whole_of(m.head, "x", 0).to_i32(), whole_of(m.head, "z", 0).to_i32())
+        "block" => s.block(m.head)
+        "things" => s.show(m.head)
+        "moved" => s.move_all(m.head)
+        "sight" => s.look(m.head)
+        "scene" => s.scene(m.head)
+        "arriving" => s.expect(flag_of(m.head, "more"))
+        "picture" => {
+            let w = std.num.max(whole_of(m.head, "width", 1), 1).to_u64()
+            if m.body.len() >= w * 4 { s.studio.pictures.put(text_of(m.head, "id"), w, m.body.len() / 4 / w, packed_all(m.body)) }
+        }
+        "skin" => { if !s.studio.pictures.dress(text_of(m.head, "id"), m.body) { complain("a skin was not a picture") } }
+        _ => complain("unknown message $task")
+    }
+}
+
+fn bytes_of(c: Canvas) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(c.px.len() * 4)
+    for p in c.px {
+        pixels.push((p & 255).to_u8())
+        pixels.push(((p >> 8) & 255).to_u8())
+        pixels.push(((p >> 16) & 255).to_u8())
+        pixels.push(255)
+    }
+    image.Image { w: c.w.to_u32(), h: c.h.to_u32(), pixels }
+}
+
+fn encoded(c: Canvas, format: str, quality: u32) -> Vec<u8> {
+    let source = bytes_of(c)
+    try { if format == "jpeg" { image.jpeg_encode_420(source, quality)? } else { image.png_encode(source)? } } catch { _ => [] }
+}
+
+fn Desk.answer(mut d: Desk, v: std.json.Value) needs { std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let id = whole_of(v, "id", 0)
+    let settled = d.settled
+    let start = std.sys.Clock.now()
+    if d.stages.is_empty() { return say("{\"frame\":$id,\"missing\":true}", []) }
+    let w = std.num.clamp(whole_of(v, "width", 1280), 16, MOST_SIDE).to_u64()
+    let h = std.num.clamp(whole_of(v, "height", 720), 16, MOST_SIDE).to_u64()
+    let sharp = flag_of(v, "sharp")
+    d.stages[0].drift(if flag_of(v, "smooth") { (start - d.drawn).to_f32() / SECOND } else { 0.0 })
+    d.drawn = start
+    let own = d.stages[0].sight()
+    let outside = v.get_view("outside")
+    let eye = if outside is .Some(place) { own.stepped_back(place) } else { own }
+    let grain: u64 = if sharp { 2 } else { 1 }
+    let drawn = d.stages[0].picture(w * grain, h * grain, eye, outside.is_some())
+    let canvas = if sharp { drawn.halved() } else { move drawn }
+    if flag_of(v, "hud") { d.stages[0].studio.hud(d.hud, mut canvas) }
+    let painted = std.sys.Clock.now()
+    let format = if text_of(v, "format") == "jpeg" { "jpeg" } else { "png" }
+    let picture = encoded(canvas, format, std.num.clamp(whole_of(v, "quality", 80), 1, 100).to_u32())
+    let done = std.sys.Clock.now()
+    let took = "\"painting\":${(painted - start) / 1000},\"packing\":${(done - painted) / 1000}"
+    say("{\"frame\":$id,\"width\":$w,\"height\":$h,\"format\":\"$format\",\"settled\":$settled,$took}", picture)
+}
+
+fn Desk.deliver(mut d: Desk) needs { std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let now = std.sys.Clock.now()
+    for i in 0..d.orders.len() {
+        if d.settled || d.stages.is_empty() || now >= d.orders[i].until { d.answer(d.orders[i].v.clone()) }
+    }
+    let settled = d.settled || d.stages.is_empty()
+    d.orders.retain { o => !settled && now < o.until }
+}
+
+fn Desk.progress(mut d: Desk) needs { std.tasks.Tasks } {
+    if !d.stages.is_empty() {
+        d.idle = d.stages[0].work()
+        d.settled = d.idle && !d.stages[0].arriving
+    }
+}
+
+fn Desk.is_held(d: Desk) -> bool { !d.settled && d.idle }
+
+fn serve(inbox: std.sync.Channel<Message>) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let d = Desk { stages: [], orders: [], hud: std.json.Value.Null, drawn: 0, settled: false, idle: false }
+    loop {
+        if d.orders.is_empty() {
+            let first = try { inbox.recv()? } catch { std.sync.ChannelClosed { .. } => return }
+            d.heard(first)
+        } else if d.stages.is_empty() || d.is_held() {
+            match inbox.recv_timeout(PAUSE) {
+                .Ok(m) => d.heard(m)
+                .Err(.Closed) => { return }
+                .Err(.Timeout) => ()
+            }
+        }
+        while inbox.try_recv() is .Ok(m) { d.heard(m) }
+        d.progress()
+        d.deliver()
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+        let inbox = std.sync.Channel<Message>.new(QUEUE)
+        scope {
+            let reader = fork { listen(inbox) }
+            serve(inbox)
+            std.sync.Channel.close(inbox)
+            std.tasks.Task.join_ok(move reader)
+        }
+        std.sync.Channel.release(move inbox)
+    }
+    0
+}

@@ -1,0 +1,71 @@
+namespace lens
+
+const WATER: u32 = 0x3f76e4
+const GRASS: u32 = 0x91bd59
+const FOLIAGE: u32 = 0x77ab2f
+const DRY: u32 = 0xa17448
+const SWAMP: u32 = 0x6a7039
+const DARK_FOREST: u32 = 0x28340a
+const MAP_SIDE: f32 = 255.0
+
+@derive(Copy)
+pub struct Shades { pub grass: u32, pub foliage: u32, pub dry: u32, pub water: u32, pub sky: Option<u32>, pub fog: Option<u32> }
+
+struct Colormap { w: u64, h: u64, px: Vec<u32> }
+
+pub struct Palette { grass: Option<Colormap>, foliage: Option<Colormap>, dry: Option<Colormap> }
+
+fn colormap(packs: Packs, name: str) -> Option<Colormap> {
+    let .Some(bytes) = packs.read("assets/minecraft/textures/colormap/$name.png") else { return .None }
+    let .Some((w, h, px)) = pixels_of(bytes) else { return .None }
+    .Some(Colormap { w, h, px: move px })
+}
+
+pub fn Palette.open(packs: Packs) -> Palette {
+    Palette { grass: colormap(packs, "grass"), foliage: colormap(packs, "foliage"), dry: colormap(packs, "dry_foliage") }
+}
+
+fn looked_up(map: Option<Colormap>, warmth: f32, wetness: f32, otherwise: u32) -> u32 {
+    let .Some(m) = map else { return otherwise }
+    let x = std.num.min(((1.0 - warmth) * MAP_SIDE).to_u64(), m.w - 1)
+    let y = std.num.min(((1.0 - wetness * warmth) * MAP_SIDE).to_u64(), m.h - 1)
+    let c = m.px[y * m.w + x]
+    rgb(c & 255, (c >> 8) & 255, (c >> 16) & 255)
+}
+
+fn modified(modifier: str, grass: u32) -> u32 {
+    match modifier {
+        "swamp" => SWAMP
+        "dark_forest" => ((grass & 0xfefefe) + DARK_FOREST) >> 1
+        _ => grass
+    }
+}
+
+pub fn Palette.shades(p: Palette, element: std.json.Value) -> Shades {
+    let warmth = std.f32.clamp(number_of(element, "temperature", 0.8), 0.0, 1.0)
+    let wetness = std.f32.clamp(number_of(element, "downfall", 0.4), 0.0, 1.0)
+    let effects: std.json.Value = if element.get_view("effects") is .Some(e) { e.to_owned() } else { .Null }
+    let attributes: std.json.Value = if element.get_view("attributes") is .Some(a) { a.to_owned() } else { .Null }
+    let grass = color_of(effects, "grass_color") ?? looked_up(p.grass, warmth, wetness, GRASS)
+    let sky = color_of(effects, "sky_color")
+    let fog = color_of(effects, "fog_color")
+    Shades {
+        grass: modified(text_of(effects, "grass_color_modifier"), grass)
+        foliage: color_of(effects, "foliage_color") ?? looked_up(p.foliage, warmth, wetness, FOLIAGE)
+        dry: color_of(effects, "dry_foliage_color") ?? looked_up(p.dry, warmth, wetness, DRY)
+        water: color_of(effects, "water_color") ?? WATER
+        sky: if sky.is_some() { sky } else { color_of(attributes, "minecraft:visual/sky_color") }
+        fog: if fog.is_some() { fog } else { color_of(attributes, "minecraft:visual/fog_color") }
+    }
+}
+
+pub fn Shades.color(s: Shades, tint: Tint) -> u32 {
+    match tint {
+        .Plain => 0xffffff
+        .Fixed(c) => c
+        .Grass => s.grass
+        .Foliage => s.foliage
+        .Dry => s.dry
+        .Water => s.water
+    }
+}

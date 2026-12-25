@@ -1,0 +1,188 @@
+namespace lens
+
+pub const BAND: u64 = 32
+const GRID: f32 = 256.0
+const CUTOUT: u32 = 77
+const FAINT: u32 = 5
+const TINIEST: f32 = 1.0e-6
+
+@derive(Copy)
+pub struct Corner { pub x: f32, pub y: f32, pub near: f32, pub u: f32, pub v: f32, pub light: f32 }
+
+@derive(Copy)
+struct Slope { from: f32, to: f32, x: f32, step: f32 }
+
+@derive(Copy)
+struct Plane { at: f32, by_x: f32, by_y: f32 }
+
+@derive(Copy)
+pub struct Tri {
+    slopes: [Slope; 3]
+    near: Plane
+    u: Plane
+    v: Plane
+    light: Plane
+    pub top: i32
+    pub bottom: i32
+    picture: u32
+    level: u32
+    red: u32
+    green: u32
+    blue: u32
+}
+
+@derive(Copy)
+pub struct Haze { pub start: f32, pub stop: f32, pub color: u32 }
+
+pub struct Canvas { pub w: u64, pub h: u64, pub px: Vec<u32> }
+
+pub fn Canvas.new(w: u64, h: u64, color: u32) -> Canvas { Canvas { w, h, px: Vec.filled(w * h, color) } }
+
+@inline
+fn snapped(v: f32) -> f32 { std.f32.floor(v * GRID + 0.5) / GRID }
+
+pub fn Corner.new(x: f32, y: f32, near: f32, u: f32, v: f32, light: f32) -> Corner {
+    Corner { x: snapped(x), y: snapped(y), near, u: u * near, v: v * near, light: light * near }
+}
+
+@inline
+fn slope(a: Corner, b: Corner) -> Slope {
+    let down = a.y < b.y || (a.y == b.y && a.x < b.x)
+    let p = if down { a } else { b }
+    let q = if down { b } else { a }
+    let rise = q.y - p.y
+    Slope { from: p.y, to: q.y, x: p.x, step: if rise > 0.0 { (q.x - p.x) / rise } else { 0.0 } }
+}
+
+@inline
+fn plane(a: Corner, b: Corner, c: Corner, det: f32, qa: f32, qb: f32, qc: f32) -> Plane {
+    let by_x = ((qb - qa) * (c.y - a.y) - (qc - qa) * (b.y - a.y)) / det
+    let by_y = ((qc - qa) * (b.x - a.x) - (qb - qa) * (c.x - a.x)) / det
+    Plane { at: qa - by_x * a.x - by_y * a.y, by_x, by_y }
+}
+
+@inline
+fn Plane.on(p: Plane, x: f32, y: f32) -> f32 { p.at + p.by_x * x + p.by_y * y }
+
+pub fn tri(a: Corner, b: Corner, c: Corner, picture: u32, level: u32, color: u32, w: f32, h: f32) -> Option<Tri> {
+    let det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+    if std.f32.abs(det) < TINIEST { return .None }
+    let top = std.f32.min(a.y, std.f32.min(b.y, c.y))
+    let bottom = std.f32.max(a.y, std.f32.max(b.y, c.y))
+    let left = std.f32.min(a.x, std.f32.min(b.x, c.x))
+    let right = std.f32.max(a.x, std.f32.max(b.x, c.x))
+    if bottom <= 0.0 || top >= h || right <= 0.0 || left >= w { return .None }
+    let first = std.f32.ceil(std.f32.max(top, 0.0) - 0.5).to_i32()
+    let last = std.f32.ceil(std.f32.min(bottom, h) - 0.5).to_i32()
+    if last <= first { return .None }
+    .Some(Tri {
+        slopes: [slope(a, b), slope(b, c), slope(c, a)]
+        near: plane(a, b, c, det, a.near, b.near, c.near)
+        u: plane(a, b, c, det, a.u, b.u, c.u)
+        v: plane(a, b, c, det, a.v, b.v, c.v)
+        light: plane(a, b, c, det, a.light, b.light, c.light)
+        top: first
+        bottom: last
+        picture
+        level
+        red: ((color >> 16) & 255) + 1
+        green: ((color >> 8) & 255) + 1
+        blue: (color & 255) + 1
+    })
+}
+
+pub fn detail(p: Picture, corners: [Corner; 4]) -> u32 {
+    if p.levels.len() < 2 { return 0 }
+    let a = corners[0]
+    let b = corners[1]
+    let c = corners[2]
+    let d = corners[3]
+    let pixels = std.f32.abs((d.x - a.x) * (c.y - b.y) - (c.x - b.x) * (d.y - a.y))
+    let ua = a.u / a.near
+    let va = a.v / a.near
+    let texels = std.f32.abs((b.u / b.near - ua) * (c.v / c.near - va) - (c.u / c.near - ua) * (b.v / b.near - va)) * 2.0 * p.w.to_f32() * p.h.to_f32()
+    let level: u32 = 0
+    let ratio = texels / std.f32.max(pixels, TINIEST)
+    let most = (p.levels.len() - 1).to_u32()
+    while ratio > 2.0 && level < most {
+        ratio = ratio / 4.0
+        level += 1
+    }
+    level
+}
+
+@inline
+fn hazed(c: u32, haze: u32, share: f32) -> u32 {
+    let k = (share * 256.0).to_u32()
+    let r = ((c & 255) * (256 - k) + (haze & 255) * k) >> 8
+    let g = (((c >> 8) & 255) * (256 - k) + ((haze >> 8) & 255) * k) >> 8
+    let b = (((c >> 16) & 255) * (256 - k) + ((haze >> 16) & 255) * k) >> 8
+    packed(r, g, b, 255)
+}
+
+@inline
+fn mixed_over(under: u32, over: u32, alpha: u32) -> u32 {
+    let k = alpha + (alpha >> 7)
+    let r = ((under & 255) * (256 - k) + (over & 255) * k) >> 8
+    let g = (((under >> 8) & 255) * (256 - k) + ((over >> 8) & 255) * k) >> 8
+    let b = (((under >> 16) & 255) * (256 - k) + ((over >> 16) & 255) * k) >> 8
+    packed(r, g, b, 255)
+}
+
+pub fn Tri.fill(t: Tri, p: Picture, clear: bool, haze: Haze, w: u64, first_row: i32, mut color: [u32], mut depth: [f32]) {
+    let rows = (color.len() / w).to_i32()
+    let level = p.levels[t.level.to_u64()]
+    let tw = level.w.to_f32()
+    let th = level.h.to_f32()
+    let most_u = level.w - 1
+    let most_v = level.h - 1
+    let least = if clear { FAINT } else { CUTOUT }
+    let haze_by = 1.0 / std.f32.max(haze.stop - haze.start, TINIEST)
+    for y in std.num.max(t.top, first_row)..std.num.min(t.bottom, first_row + rows) {
+        let cy = y.to_f32() + 0.5
+        let left: f32 = 1.0e9
+        let right: f32 = -1.0e9
+        for s in t.slopes {
+            if cy < s.from || cy >= s.to { continue }
+            let x = s.x + (cy - s.from) * s.step
+            left = std.f32.min(left, x)
+            right = std.f32.max(right, x)
+        }
+        let from = std.f32.ceil(std.f32.max(left, 0.0) - 0.5)
+        let to = std.f32.ceil(std.f32.min(right, w.to_f32()) - 0.5)
+        if !(to > from) { continue }
+        let row = (y - first_row).to_u64() * w
+        let cx = from + 0.5
+        let near = t.near.on(cx, cy)
+        let u = t.u.on(cx, cy)
+        let v = t.v.on(cx, cy)
+        let light = t.light.on(cx, cy)
+        for at in row + from.to_u64()..row + to.to_u64() {
+            if near >= depth[at] {
+                let far = 1.0 / near
+                let tx = std.num.min((u * far * tw).to_u32().to_u64(), most_u)
+                let ty = std.num.min((v * far * th).to_u32().to_u64(), most_v)
+                let texel = p.px[level.from + ty * level.w + tx]
+                let alpha = texel >> 24
+                if alpha >= least {
+                    let shine = (light * far * 256.0).to_u32()
+                    let r = ((((texel & 255) * t.red) >> 8) * shine) >> 8
+                    let g = (((((texel >> 8) & 255) * t.green) >> 8) * shine) >> 8
+                    let b = (((((texel >> 16) & 255) * t.blue) >> 8) * shine) >> 8
+                    let c = packed(std.num.min(r, 255), std.num.min(g, 255), std.num.min(b, 255), 255)
+                    if far > haze.start { c = hazed(c, haze.color, std.f32.min((far - haze.start) * haze_by, 1.0)) }
+                    if clear {
+                        color[at] = mixed_over(color[at], c, alpha)
+                    } else {
+                        color[at] = c
+                        depth[at] = near
+                    }
+                }
+            }
+            near += t.near.by_x
+            u += t.u.by_x
+            v += t.v.by_x
+            light += t.light.by_x
+        }
+    }
+}

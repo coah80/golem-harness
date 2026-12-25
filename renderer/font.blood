@@ -1,0 +1,131 @@
+namespace lens
+
+const SPACE: f32 = 4.0
+const PLAIN_ASCENT: f32 = 7.0
+const PLAIN_HEIGHT: f32 = 8.0
+const DEEPEST_FONT: u32 = 8
+
+@derive(Copy)
+pub struct Letter {
+    pub picture: u32
+    pub uvs: [Spot; 4]
+    pub w: f32
+    pub h: f32
+    pub drop: f32
+    pub advance: f32
+}
+
+pub struct Font { glyphs: Map<u32, Letter> }
+
+fn scalars(line: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in line.chars() {
+        let code: u32 = c & 0x1f_ffff
+        out.push(code)
+    }
+    out
+}
+
+fn ink_width(p: Picture, left: u64, top: u64, w: u64, h: u64) -> u64 {
+    let x = w
+    while x > 0 {
+        for y in 0..h {
+            if (p.px[(top + y) * p.w + left + x - 1] >> 24) > 0 { return x }
+        }
+        x -= 1
+    }
+    0
+}
+
+fn Font.add_sheet(mut f: Font, p: Picture, picture: u32, rows: Vec<Vec<u32>>, ascent: f32, height: f32) {
+    if rows.is_empty() || rows[0].is_empty() { return }
+    let w = p.w / rows[0].len()
+    let h = p.h / rows.len()
+    let scale = height / h.to_f32()
+    for r in 0..rows.len() {
+        for c in 0..rows[r].len() {
+            let code = rows[r][c]
+            if code == 0 || f.glyphs.contains(code) || (c + 1) * w > p.w { continue }
+            let ink = ink_width(p, c * w, r * h, w, h)
+            let wide = p.w.to_f32()
+            let tall = p.h.to_f32()
+            let left = (c * w).to_f32() / wide
+            let top = (r * h).to_f32() / tall
+            f.glyphs.insert(code, Letter {
+                picture
+                uvs: uv_box(left, top, left + ink.to_f32() / wide, top + h.to_f32() / tall)
+                w: ink.to_f32() * scale
+                h: height
+                drop: PLAIN_ASCENT - ascent
+                advance: std.f32.floor(ink.to_f32() * scale + 0.5) + 1.0
+            })
+        }
+    }
+}
+
+fn Font.add_spaces(mut f: Font, provider: std.json.Value) {
+    if provider.get_view("advances") is .Some(list) && list is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() {
+            for code in scalars(keys.get(i)) {
+                if !f.glyphs.contains(code) { f.glyphs.insert(code, blank(plain_number(values.get(i), SPACE))) }
+            }
+        }
+    }
+}
+
+fn blank(advance: f32) -> Letter { Letter { picture: MISSING, uvs: whole(), w: 0.0, h: 0.0, drop: 0.0, advance } }
+
+fn Font.load(mut f: Font, packs: Packs, mut pictures: Pictures, id: str, depth: u32) {
+    let v = packs.json(asset("font", id, ".json")) ?? std.json.Value.Null
+    let .Some(providers) = v.get_view("providers") else { return }
+    for i in 0..providers.len() {
+        let .Some(provider) = providers.at_view(i) else { continue }
+        match text_of(provider, "type") {
+            "reference" => if depth < DEEPEST_FONT { f.load(packs, mut pictures, text_of(provider, "id"), depth + 1) }
+            "space" => f.add_spaces(provider)
+            "bitmap" => {
+                let file = text_of(provider, "file")
+                let picture = pictures.find(packs, file.strip_suffix(".png") ?? file)
+                if picture == MISSING { continue }
+                let rows = texts_of(provider, "chars").map { row => scalars(row) }
+                f.add_sheet(pictures.all[picture.to_u64()], picture, rows, number_of(provider, "ascent", PLAIN_ASCENT), number_of(provider, "height", PLAIN_HEIGHT))
+            }
+            _ => ()
+        }
+    }
+}
+
+fn plain_rows() -> Vec<Vec<u32>> {
+    let rows: Vec<Vec<u32>> = []
+    for r in 0u32..16 {
+        let row: Vec<u32> = []
+        for c in 0u32..16 { row.push(if r > 1 && r < 8 { r * 16 + c } else { 0 }) }
+        rows.push(row)
+    }
+    rows
+}
+
+pub fn Font.open(packs: Packs, mut pictures: Pictures) -> Font {
+    let f = Font { glyphs: [] }
+    f.load(packs, mut pictures, "default", 0)
+    if !f.glyphs.contains(65) {
+        let picture = pictures.find(packs, "font/ascii")
+        f.add_sheet(pictures.all[picture.to_u64()], picture, plain_rows(), PLAIN_ASCENT, PLAIN_HEIGHT)
+    }
+    f.glyphs.insert(32, blank(SPACE))
+    f
+}
+
+pub fn Font.letters(f: Font, line: str) -> Vec<Letter> {
+    let out: Vec<Letter> = []
+    for code in scalars(line) {
+        if f.glyphs.lookup(code) is .Some(letter) { out.push(letter) } else if f.glyphs.lookup(63) is .Some(unknown) { out.push(unknown) }
+    }
+    out
+}
+
+pub fn Font.width(f: Font, line: str) -> f32 {
+    let out: f32 = 0.0
+    for letter in f.letters(line) { out += letter.advance }
+    out
+}

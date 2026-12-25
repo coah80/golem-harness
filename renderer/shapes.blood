@@ -1,0 +1,216 @@
+namespace lens
+
+pub const PI: f32 = 3.14159265
+pub const QUARTER: f32 = 1.57079633
+pub const NO_SIDE: u8 = 6
+const ALIGNED: f32 = 0.99
+const EDGE: f32 = 0.01
+
+pub const DOWN: u8 = 0
+pub const UP: u8 = 1
+pub const NORTH: u8 = 2
+pub const SOUTH: u8 = 3
+pub const WEST: u8 = 4
+pub const EAST: u8 = 5
+
+@derive(Copy)
+pub struct Point { pub x: f32, pub y: f32, pub z: f32 }
+
+@derive(Copy)
+pub struct Spot { pub u: f32, pub v: f32 }
+
+@derive(Copy)
+pub struct Place { pub across: Point, pub up: Point, pub out: Point, pub at: Point }
+
+@derive(Copy, Eq)
+pub enum Tint { Plain, Fixed(u32), Grass, Foliage, Dry, Water }
+
+@derive(Copy)
+pub struct Face {
+    pub corners: [Point; 4]
+    pub uvs: [Spot; 4]
+    pub normal: Point
+    pub picture: u32 = 0
+    pub tint: Tint = .Plain
+    pub cull: u8 = NO_SIDE
+    pub blend: bool = false
+    pub shade: bool = true
+    pub glow: bool = false
+    pub head: bool = false
+}
+
+@inline
+pub fn point(x: f32, y: f32, z: f32) -> Point { Point { x, y, z } }
+
+@inline
+pub fn Point.plus(a: Point, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+@inline
+pub fn Point.minus(a: Point, b: Point) -> Point { Point { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+@inline
+pub fn Point.times(a: Point, n: f32) -> Point { Point { x: a.x * n, y: a.y * n, z: a.z * n } }
+
+@inline
+pub fn Point.dot(a: Point, b: Point) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+pub fn Point.axis(p: Point, axis: u64) -> f32 { if axis == 0 { p.x } else if axis == 1 { p.y } else { p.z } }
+
+pub fn still() -> Place { scaled(1.0, 1.0, 1.0) }
+
+pub fn scaled(x: f32, y: f32, z: f32) -> Place {
+    Place { across: point(x, 0.0, 0.0), up: point(0.0, y, 0.0), out: point(0.0, 0.0, z), at: point(0.0, 0.0, 0.0) }
+}
+
+pub fn shifted(x: f32, y: f32, z: f32) -> Place { Place { at: point(x, y, z), ..still() } }
+
+pub fn about(axis: u8, angle: f32, center: Point, stretch: f32) -> Place {
+    let (sine, cosine) = std.f32.sin_cos(angle)
+    let s = sine * stretch
+    let c = cosine * stretch
+    let turn = match axis {
+        'x' => Place { up: point(0.0, c, s), out: point(0.0, -s, c), ..still() }
+        'y' => Place { across: point(c, 0.0, -s), out: point(s, 0.0, c), ..still() }
+        _ => Place { across: point(c, s, 0.0), up: point(-s, c, 0.0), ..still() }
+    }
+    Place { at: center.minus(turn.aim(center)), ..turn }
+}
+
+pub fn turned(axis: u8, angle: f32) -> Place { about(axis, angle, point(0.0, 0.0, 0.0), 1.0) }
+
+@inline
+pub fn Place.aim(m: Place, p: Point) -> Point {
+    m.across.times(p.x).plus(m.up.times(p.y)).plus(m.out.times(p.z))
+}
+
+@inline
+pub fn Place.put(m: Place, p: Point) -> Point { m.aim(p).plus(m.at) }
+
+pub fn Place.then(m: Place, next: Place) -> Place {
+    Place { across: next.aim(m.across), up: next.aim(m.up), out: next.aim(m.out), at: next.put(m.at) }
+}
+
+pub fn chain(places: [Place]) -> Place {
+    let out = still()
+    for p in places { out = out.then(p) }
+    out
+}
+
+pub fn Face.moved(f: Face, m: Place) -> Face {
+    let c = f.corners
+    Face { corners: [m.put(c[0]), m.put(c[1]), m.put(c[2]), m.put(c[3])], normal: m.aim(f.normal), ..f }
+}
+
+pub fn moved(faces: Vec<Face>, m: Place) -> Vec<Face> { faces.map { f => f.moved(m) } }
+
+pub fn normal_of(side: u8) -> Point {
+    match side {
+        0 => point(0.0, -1.0, 0.0)
+        1 => point(0.0, 1.0, 0.0)
+        2 => point(0.0, 0.0, -1.0)
+        3 => point(0.0, 0.0, 1.0)
+        4 => point(-1.0, 0.0, 0.0)
+        _ => point(1.0, 0.0, 0.0)
+    }
+}
+
+pub fn opposite(side: u8) -> u8 { side ^ 1 }
+
+pub fn facing(p: Point) -> u8 {
+    for side in 0u8..6 {
+        if normal_of(side).dot(p) > ALIGNED { return side }
+    }
+    NO_SIDE
+}
+
+pub fn side_named(name: str) -> u8 {
+    match name {
+        "down" | "bottom" => DOWN
+        "up" | "top" => UP
+        "north" => NORTH
+        "south" => SOUTH
+        "west" => WEST
+        "east" => EAST
+        _ => NO_SIDE
+    }
+}
+
+pub fn uv_box(left: f32, top: f32, right: f32, bottom: f32) -> [Spot; 4] {
+    [Spot { u: left, v: top }, Spot { u: right, v: top }, Spot { u: left, v: bottom }, Spot { u: right, v: bottom }]
+}
+
+pub fn whole() -> [Spot; 4] { uv_box(0.0, 0.0, 1.0, 1.0) }
+
+pub fn sheet(side: u8, a: Point, b: Point, uvs: [Spot; 4]) -> Face {
+    let corners = match side {
+        0 => [point(a.x, a.y, b.z), point(b.x, a.y, b.z), point(a.x, a.y, a.z), point(b.x, a.y, a.z)]
+        1 => [point(a.x, b.y, a.z), point(b.x, b.y, a.z), point(a.x, b.y, b.z), point(b.x, b.y, b.z)]
+        2 => [point(b.x, b.y, a.z), point(a.x, b.y, a.z), point(b.x, a.y, a.z), point(a.x, a.y, a.z)]
+        3 => [point(a.x, b.y, b.z), point(b.x, b.y, b.z), point(a.x, a.y, b.z), point(b.x, a.y, b.z)]
+        4 => [point(a.x, b.y, a.z), point(a.x, b.y, b.z), point(a.x, a.y, a.z), point(a.x, a.y, b.z)]
+        _ => [point(b.x, b.y, b.z), point(b.x, b.y, a.z), point(b.x, a.y, b.z), point(b.x, a.y, a.z)]
+    }
+    Face { corners, uvs, normal: normal_of(side) }
+}
+
+pub fn Face.spans(f: Face, side: u8) -> bool {
+    if facing(f.normal) != side { return false }
+    let n = normal_of(side)
+    let edge: f32 = if n.x + n.y + n.z > 0.0 { 16.0 } else { 0.0 }
+    let own: u64 = if n.x != 0.0 { 0 } else if n.y != 0.0 { 1 } else { 2 }
+    for c in f.corners {
+        for axis in 0u64..3 {
+            let at = c.axis(axis)
+            let fits = if axis == own { std.f32.abs(at - edge) < EDGE } else { at < EDGE || at > 16.0 - EDGE }
+            if !fits { return false }
+        }
+    }
+    true
+}
+
+pub fn spot_on(side: u8, p: Point) -> Spot {
+    match side {
+        0 => Spot { u: p.x, v: 16.0 - p.z }
+        1 => Spot { u: p.x, v: p.z }
+        2 => Spot { u: 16.0 - p.x, v: 16.0 - p.y }
+        3 => Spot { u: p.x, v: 16.0 - p.y }
+        4 => Spot { u: p.z, v: 16.0 - p.y }
+        _ => Spot { u: 16.0 - p.z, v: 16.0 - p.y }
+    }
+}
+
+pub fn point_under(side: u8, s: Spot) -> Point {
+    match side {
+        0 => point(s.u, 8.0, 16.0 - s.v)
+        1 => point(s.u, 8.0, s.v)
+        2 => point(16.0 - s.u, 16.0 - s.v, 8.0)
+        3 => point(s.u, 16.0 - s.v, 8.0)
+        4 => point(8.0, 16.0 - s.v, s.u)
+        _ => point(8.0, 16.0 - s.v, 16.0 - s.u)
+    }
+}
+
+pub fn plain_uv(side: u8, from: Point, to: Point) -> [Spot; 4] {
+    let a = spot_on(side, from)
+    let b = spot_on(side, to)
+    uv_box(std.f32.min(a.u, b.u), std.f32.min(a.v, b.v), std.f32.max(a.u, b.u), std.f32.max(a.v, b.v))
+}
+
+pub fn hanging(cell: Point, side: u8) -> Place {
+    let out = normal_of(side)
+    let up = match side {
+        0 => point(0.0, 0.0, 1.0)
+        1 => point(0.0, 0.0, -1.0)
+        _ => point(0.0, 1.0, 0.0)
+    }
+    let across = match side {
+        2 => point(-1.0, 0.0, 0.0)
+        4 => point(0.0, 0.0, 1.0)
+        5 => point(0.0, 0.0, -1.0)
+        _ => point(1.0, 0.0, 0.0)
+    }
+    let half = point(0.5, 0.5, 0.5)
+    let wall = point(std.f32.floor(cell.x), std.f32.floor(cell.y), std.f32.floor(cell.z)).plus(half).minus(out.times(0.5))
+    let unit: f32 = 1.0 / 16.0
+    Place { across: across.times(unit), up: up.times(unit), out: out.times(unit), at: wall }
+}

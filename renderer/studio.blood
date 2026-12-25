@@ -1,0 +1,42 @@
+namespace lens
+
+pub struct Baked { pub choices: Vec<Choice>, pub covers: u8, pub sheets: u8 }
+
+pub struct Studio {
+    pub packs: Packs
+    pub pictures: Pictures
+    pub blocks: Blocks
+    pub layers: Layers
+    pub palette: Palette
+    pub items: Map<str, Look>
+    pub skins: Vec<Skin>
+    pub font: Font
+}
+
+pub fn Studio.open(jar: str, extras: [str], models: str) -> Studio needs { std.sys.Fs } fails { std.sys.IoError, zip.Error } {
+    let packs = Packs.open(jar)?
+    for file in extras { packs.add(file)? }
+    let palette = Palette.open(packs)
+    let skins = skins_in(packs)
+    let pictures = Pictures.new()
+    let font = Font.open(packs, mut pictures)
+    let written: Vec<u8> = if models == "" { [] } else { std.sys.Fs.read(models)? }
+    let layers = Layers.read(written)
+    Studio { packs: move packs, pictures: move pictures, blocks: Blocks.new(), layers, palette, items: [], skins, font }
+}
+
+pub fn Studio.bake(mut s: Studio, id: str, props: Props, shapes: Vec<[f32; 6]>) -> Baked {
+    if is_hollow(id) { return Baked { choices: [], covers: 0, sheets: 0 } }
+    let built = s.stand(id, props)
+    let choices: Vec<Choice> = []
+    if built.is_empty() { choices = s.blocks.drawn(s.packs, mut s.pictures, id, props) } else { choices.push(Choice { weight: 1, faces: built }) }
+    if choices.is_empty() {
+        if shapes.is_empty() { return Baked { choices: [], covers: 0, sheets: 0 } }
+        let found = s.blocks.particle(s.packs, id, props)
+        let picture = if found == "" { MISSING } else { s.pictures.find(s.packs, found) }
+        choices.push(Choice { weight: 1, faces: boxes(picture, s.pictures.clarity(picture) == .Blend, shapes) })
+    }
+    let covers = sides_where(choices[0].faces, s.pictures, true)
+    let sheets = sides_where(choices[0].faces, s.pictures, false)
+    Baked { choices, covers, sheets }
+}

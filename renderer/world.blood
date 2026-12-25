@@ -1,0 +1,156 @@
+namespace lens
+
+pub const SIDE: i32 = 16
+pub const VOLUME: u64 = 4096
+const QUARTS: i32 = 4
+const MOST_LOOKS: u64 = 65_535
+
+pub struct Block {
+    pub name: u32
+    pub choices: Vec<Choice>
+    pub weights: u64
+    pub covers: u8
+    pub sheets: u8
+    pub fluid: Option<Fluid>
+    pub empty: bool
+    pub occludes: bool
+    pub leafy: bool
+}
+
+pub struct Column { pub min_y: i32, pub sections: Vec<Vec<u16>>, pub biomes: Vec<u16> }
+
+@derive(Copy, Eq)
+pub struct Spotted { pub x: i32, pub y: i32, pub z: i32 }
+
+pub struct World {
+    pub columns: Map<u64, Column>
+    pub blocks: Vec<Block>
+    locals: Map<u32, u16>
+    names: Map<str, u32>
+    shades: Vec<Shades>
+    pub plain: Shades
+    pub bare: Map<u64, bool>
+}
+
+pub fn column_key(x: i32, z: i32) -> u64 { ((x + 0x100_0000).to_u64() << 32) | (z + 0x100_0000).to_u64() }
+
+pub fn section_key(x: i32, y: i32, z: i32) -> u64 {
+    ((x + 0x100_0000).to_u64() << 37) | ((z + 0x100_0000).to_u64() << 12) | (y + 0x400).to_u64()
+}
+
+pub fn section_at(key: u64) -> Spotted {
+    Spotted {
+        x: (key >> 37).to_i32() - 0x100_0000
+        y: (key & 0xfff).to_i32() - 0x400
+        z: ((key >> 12) & 0x1ff_ffff).to_i32() - 0x100_0000
+    }
+}
+
+pub fn cell_key(x: i32, y: i32, z: i32) -> u64 {
+    ((x + 0x200_0000).to_u64() << 38) | ((z + 0x200_0000).to_u64() << 12) | (y + 0x800).to_u64()
+}
+
+pub fn World.new(palette: Palette) -> World {
+    let air = Block { name: 0, choices: [], weights: 0, covers: 0, sheets: 0, fluid: .None, empty: true, occludes: false, leafy: false }
+    World {
+        columns: []
+        blocks: [air]
+        locals: []
+        names: []
+        shades: []
+        plain: palette.shades(std.json.Value.Null)
+        bare: []
+    }
+}
+
+fn shapes_in(v: std.json.Value) -> Vec<[f32; 6]> {
+    let out: Vec<[f32; 6]> = []
+    if v.get_view("shapes") is .Some(list) {
+        for i in 0..list.len() {
+            if list.at_view(i) is .Some(shape) {
+                let n = numbers_in(shape)
+                if n.len() == 6 { out.push([n[0], n[1], n[2], n[3], n[4], n[5]]) }
+            }
+        }
+    }
+    out
+}
+
+fn World.name(mut w: World, id: str) -> u32 {
+    if w.names.lookup_str(id) is .Some(known) { return known }
+    let made = (w.names.len() + 1).to_u32()
+    w.names.insert(id.clone(), made)
+    made
+}
+
+fn World.block_from(mut w: World, mut s: Studio, v: std.json.Value) -> Block {
+    let id = full(text_of(v, "id"))
+    let props: Props = if v.get_view("props") is .Some(p) { Props.read(p) } else { Props.new() }
+    let baked = s.bake(id, props, shapes_in(v))
+    let drawn = !baked.choices.is_empty()
+    let fluid = s.fluid(id, props, drawn)
+    let weights: u64 = 0
+    for c in baked.choices { weights += c.weight }
+    Block {
+        name: w.name(id)
+        weights
+        covers: baked.covers
+        sheets: baked.sheets
+        fluid
+        empty: !drawn && fluid.is_none()
+        occludes: baked.covers == 63
+        leafy: id.contains("leaves")
+        choices: baked.choices
+    }
+}
+
+pub fn World.learn(mut w: World, mut s: Studio, state: u32, v: std.json.Value) {
+    if w.locals.contains(state) || w.blocks.len() >= MOST_LOOKS { return }
+    let made = w.block_from(mut s, v)
+    w.locals.insert(state, w.blocks.len().to_u16())
+    w.blocks.push(move made)
+}
+
+pub fn World.local(w: World, state: u32) -> u16 { w.locals.lookup(state) ?? 0 }
+
+pub fn World.set_shades(mut w: World, id: u64, shades: Shades) {
+    while w.shades.len() <= id { w.shades.push(w.plain) }
+    w.shades[id] = shades
+}
+
+@inline
+pub fn World.shade(w: World, id: u16) -> Shades { if id.to_u64() < w.shades.len() { w.shades[id.to_u64()] } else { w.plain } }
+
+pub fn World.biome(w: World, x: i32, y: i32, z: i32) -> u16 {
+    let .Some(column) = w.columns.get_view(column_key(x >> 4, z >> 4)) else { return 0xffff }
+    column.biome(x, y, z)
+}
+
+fn Column.biome(c: Column, x: i32, y: i32, z: i32) -> u16 {
+    let rows = (c.biomes.len() / 16).to_i32()
+    if rows == 0 { return 0xffff }
+    let row = std.num.clamp((y - c.min_y) >> 2, 0, rows - 1)
+    c.biomes[(row * 16 + ((z & 15) >> 2) * QUARTS + ((x & 15) >> 2)).to_u64()]
+}
+
+pub fn World.has_section(w: World, x: i32, y: i32, z: i32) -> bool {
+    let .Some(column) = w.columns.get_view(column_key(x, z)) else { return false }
+    y >= 0 && y.to_u64() < column.sections.len() && !column.sections[y.to_u64()].is_empty()
+}
+
+pub fn World.set(mut w: World, x: i32, y: i32, z: i32, state: u32) -> bool {
+    let local = w.local(state)
+    let key = column_key(x >> 4, z >> 4)
+    let .Some(at) = (try { Option<u64>.Some(w.columns.index_of(key)?) } catch { std.NotFound => .None }) else { return false }
+    let changed = false
+    w.columns.with_value_mut(at) { mut column =>
+        let up = y - column.min_y
+        if up >= 0 && (up >> 4).to_u64() < column.sections.len() {
+            let section = (up >> 4).to_u64()
+            if column.sections[section].is_empty() { column.sections[section] = Vec.filled(VOLUME, 0) }
+            column.sections[section][(((up & 15) << 8) | ((z & 15) << 4) | (x & 15)).to_u64()] = local
+            changed = true
+        }
+    }
+    changed
+}

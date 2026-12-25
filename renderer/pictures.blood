@@ -1,0 +1,183 @@
+namespace lens
+
+const TILE: u64 = 16
+const DEEPEST_LEVEL: u64 = 4
+const SEE_THROUGH_SHARE: u64 = 25
+const CLEAR: u32 = 10
+const FULL: u32 = 246
+const GRAY: f32 = 0.94
+pub const MISSING: u32 = 0
+
+@derive(Copy, Eq)
+pub enum Clarity { Solid, Cutout, Blend }
+
+@derive(Copy)
+pub struct Level { pub from: u64, pub w: u64, pub h: u64 }
+
+pub struct Picture {
+    pub w: u64
+    pub h: u64
+    pub clarity: Clarity
+    pub gray: bool
+    pub px: Vec<u32>
+    pub levels: Vec<Level>
+}
+
+pub struct Pictures { pub all: Vec<Picture>, places: Map<str, u32> }
+
+@inline
+pub fn packed(r: u32, g: u32, b: u32, a: u32) -> u32 { r | (g << 8) | (b << 16) | (a << 24) }
+
+pub fn swapped(rgb: u32) -> u32 { packed((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255) }
+
+fn checkered() -> Picture {
+    let px: Vec<u32> = []
+    for i in 0..TILE * TILE {
+        let dark = (i % TILE < TILE / 2) != (i < TILE * TILE / 2)
+        px.push(if dark { packed(0, 0, 0, 255) } else { packed(248, 0, 248, 255) })
+    }
+    picture(TILE, TILE, move px, true)
+}
+
+fn clarity_in(px: Vec<u32>) -> Clarity {
+    let clear: u64 = 0
+    let partial: u64 = 0
+    for c in px {
+        let a = c >> 24
+        if a < CLEAR { clear += 1 } else if a < FULL { partial += 1 }
+    }
+    if partial * SEE_THROUGH_SHARE > px.len() { return .Blend }
+    if clear + partial > 0 { .Cutout } else { .Solid }
+}
+
+fn is_gray(px: Vec<u32>) -> bool {
+    let spread: u64 = 0
+    let seen: u64 = 0
+    for c in px {
+        if (c >> 24) < CLEAR { continue }
+        let r = c & 255
+        let g = (c >> 8) & 255
+        let b = (c >> 16) & 255
+        spread += (std.num.max(r, std.num.max(g, b)) - std.num.min(r, std.num.min(g, b))).to_u64()
+        seen += 1
+    }
+    seen > 0 && 1.0 - spread.to_f32() / seen.to_f32() / 255.0 > GRAY
+}
+
+fn halved(px: Vec<u32>, level: Level, cutout: bool) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for y in 0..level.h / 2 {
+        for x in 0..level.w / 2 {
+            let at = level.from + y * 2 * level.w + x * 2
+            let four = [px[at], px[at + 1], px[at + level.w], px[at + level.w + 1]]
+            out.push(mixed(four, cutout))
+        }
+    }
+    out
+}
+
+fn mixed(four: [u32; 4], cutout: bool) -> u32 {
+    let r: u32 = 0
+    let g: u32 = 0
+    let b: u32 = 0
+    let a: u32 = 0
+    for c in four {
+        let weight = c >> 24
+        r += (c & 255) * weight
+        g += ((c >> 8) & 255) * weight
+        b += ((c >> 16) & 255) * weight
+        a += weight
+    }
+    if a == 0 { return 0 }
+    let alpha = if cutout { if a >= 2 * 255 { 255u32 } else { 0u32 } } else { a / 4 }
+    packed(r / a, g / a, b / a, alpha)
+}
+
+fn picture(w: u64, h: u64, move px: Vec<u32>, small: bool) -> Picture {
+    let clarity = clarity_in(px)
+    let gray = is_gray(px)
+    let levels: Vec<Level> = [Level { from: 0, w, h }]
+    while small && levels.len() <= DEEPEST_LEVEL {
+        let last = levels[levels.len() - 1]
+        if last.w < 2 || last.h < 2 || last.w % 2 != 0 || last.h % 2 != 0 { break }
+        let next = Level { from: px.len(), w: last.w / 2, h: last.h / 2 }
+        px.append_move(halved(px, last, clarity == .Cutout))
+        levels.push(next)
+    }
+    Picture { w, h, clarity, gray, px, levels }
+}
+
+pub fn packed_all(bytes: [u8]) -> Vec<u32> {
+    let px: Vec<u32> = Vec.with_capacity(bytes.len() / 4)
+    for i in 0..bytes.len() / 4 {
+        let at = i * 4
+        px.push(packed(bytes[at].to_u32(), bytes[at + 1].to_u32(), bytes[at + 2].to_u32(), bytes[at + 3].to_u32()))
+    }
+    px
+}
+
+pub fn pixels_of(bytes: [u8]) -> Option<(u64, u64, Vec<u32>)> {
+    let decoded = try { image.decode(bytes, image.Caps.default())? } catch { _ => { return .None } }
+    .Some((decoded.w.to_u64(), decoded.h.to_u64(), packed_all(decoded.pixels)))
+}
+
+fn first_frame(about: std.json.Value, w: u64, h: u64) -> Level {
+    let side = std.num.min(w, h).to_i64()
+    let wide = std.num.clamp(whole_of(about, "width", side), 1, w.to_i64()).to_u64()
+    let tall = std.num.clamp(whole_of(about, "height", side), 1, h.to_i64()).to_u64()
+    let first: i64 = 0
+    if about.get_view("frames") is .Some(frames) && frames.at_view(0) is .Some(frame) {
+        first = if frame.is_number() { plain_number(frame, 0.0).to_i64() } else { whole_of(frame, "index", 0) }
+    }
+    Level { from: std.num.min(std.num.max(first, 0).to_u64(), h / tall - 1) * tall * w, w: wide, h: tall }
+}
+
+fn cropped(px: Vec<u32>, w: u64, part: Level) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for y in 0..part.h {
+        for x in 0..part.w { out.push(px[part.from + y * w + x]) }
+    }
+    out
+}
+
+fn load(packs: Packs, id: str) -> Option<Picture> {
+    let path = asset("textures", id, ".png")
+    let .Some(bytes) = packs.read(path) else { return .None }
+    let .Some((w, h, px)) = pixels_of(bytes) else { return .None }
+    let small = !id.contains("entity/") && !id.contains("gui/") && !id.contains("font/")
+    if packs.json("$path.mcmeta") is .Some(about) && about.get_view("animation") is .Some(animation) {
+        let part = first_frame(animation, w, h)
+        return .Some(picture(part.w, part.h, cropped(px, w, part), small))
+    }
+    .Some(picture(w, h, move px, small))
+}
+
+pub fn Pictures.new() -> Pictures { Pictures { all: [checkered()], places: [] } }
+
+pub fn Pictures.find(mut p: Pictures, packs: Packs, id: str) -> u32 {
+    let key = full(id)
+    if p.places.lookup_str(key) is .Some(at) { return at }
+    let at = if load(packs, key) is .Some(made) { p.keep(move made) } else { MISSING }
+    p.places.insert(key, at)
+    at
+}
+
+fn Pictures.keep(mut p: Pictures, move made: Picture) -> u32 {
+    p.all.push(move made)
+    (p.all.len() - 1).to_u32()
+}
+
+pub fn Pictures.put(mut p: Pictures, id: str, w: u64, h: u64, move px: Vec<u32>) {
+    let made = picture(w, h, move px, false)
+    if p.places.lookup_str(id) is .Some(at) && at != MISSING {
+        p.all[at.to_u64()] = move made
+    } else {
+        p.places.insert(id.clone(), p.keep(move made))
+    }
+}
+
+pub fn Pictures.placed(p: Pictures, id: str) -> Option<u32> { p.places.lookup_str(id) }
+
+pub fn Pictures.clarity(p: Pictures, at: u32) -> Clarity { p.all[at.to_u64()].clarity }
+
+pub fn Packs.has_picture(p: Packs, id: str) -> bool { p.has(asset("textures", id, ".png")) }

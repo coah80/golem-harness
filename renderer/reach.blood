@@ -1,0 +1,110 @@
+namespace lens
+
+const OPEN: [u8; 6] = [63, 63, 63, 63, 63, 63]
+const STRIDE: [i64; 6] = [-256, 256, -16, 16, -1, 1]
+
+pub fn edges_of(cell: u64) -> u8 {
+    let x = cell & 15
+    let y = cell >> 8
+    let z = (cell >> 4) & 15
+    let out: u8 = 0
+    if y == 0 { out |= 1 }
+    if y == 15 { out |= 2 }
+    if z == 0 { out |= 4 }
+    if z == 15 { out |= 8 }
+    if x == 0 { out |= 16 }
+    if x == 15 { out |= 32 }
+    out
+}
+
+pub fn World.passages(w: World, x: i32, y: i32, z: i32) -> [u8; 6] {
+    let .Some(column) = w.columns.get_view(column_key(x, z)) else { return OPEN }
+    if y < 0 || y.to_u64() >= column.sections.len() || column.sections[y.to_u64()].is_empty() { return OPEN }
+    let states = column.sections[y.to_u64()]
+    let closed: Vec<bool> = Vec.filled(VOLUME, false)
+    let solid: u64 = 0
+    for cell in 0..VOLUME {
+        if states[cell] != 0 && w.blocks[states[cell].to_u64()].occludes {
+            closed[cell] = true
+            solid += 1
+        }
+    }
+    if solid < 256 { return OPEN }
+    let joined: [u8; 6] = [0, 0, 0, 0, 0, 0]
+    let pool: Vec<u64> = []
+    for start in 0..VOLUME {
+        if closed[start] || edges_of(start) == 0 { continue }
+        pool.clear()
+        pool.push(start)
+        closed[start] = true
+        let touched: u8 = 0
+        let next: u64 = 0
+        while next < pool.len() {
+            let cell = pool[next]
+            next += 1
+            let edges = edges_of(cell)
+            touched |= edges
+            for side in 0u64..6 {
+                if (edges >> side.to_u8()) & 1 == 1 { continue }
+                let beside = (cell.to_i64() + STRIDE[side]).to_u64()
+                if closed[beside] { continue }
+                closed[beside] = true
+                pool.push(beside)
+            }
+        }
+        for side in 0u64..6 {
+            if (touched >> side.to_u8()) & 1 == 1 { joined[side] |= touched }
+        }
+    }
+    joined
+}
+
+fn apart(a: i32, b: i32) -> i32 { std.num.max(a, b) - std.num.min(a, b) }
+
+@derive(Copy)
+struct Step { at: Spotted, from: u8, travelled: u8 }
+
+fn stepped(at: Spotted, side: u8) -> Spotted {
+    match side {
+        0 => Spotted { y: at.y - 1, ..at }
+        1 => Spotted { y: at.y + 1, ..at }
+        2 => Spotted { z: at.z - 1, ..at }
+        3 => Spotted { z: at.z + 1, ..at }
+        4 => Spotted { x: at.x - 1, ..at }
+        _ => Spotted { x: at.x + 1, ..at }
+    }
+}
+
+pub fn World.reachable(w: World, mut ways: Map<u64, [u8; 6]>, start: Spotted, range: i32, ceiling: i32) -> Map<u64, bool> {
+    let first = Spotted { y: std.num.clamp(start.y, 0, std.num.max(ceiling - 1, 0)), ..start }
+    let seen: Map<u64, bool> = []
+    seen.insert(section_key(first.x, first.y, first.z), true)
+    let line: Vec<Step> = [Step { at: first, from: NO_SIDE, travelled: 0 }]
+    let i: u64 = 0
+    while i < line.len() {
+        let step = line[i]
+        i += 1
+        let open: u8 = 63
+        if step.from != NO_SIDE {
+            let key = section_key(step.at.x, step.at.y, step.at.z)
+            if ways.lookup(key) is .Some(known) {
+                open = known[step.from.to_u64()]
+            } else {
+                let found = w.passages(step.at.x, step.at.y, step.at.z)
+                ways.insert(key, found)
+                open = found[step.from.to_u64()]
+            }
+        }
+        for side in 0u8..6 {
+            if (open >> side) & 1 == 0 || (step.travelled >> opposite(side)) & 1 == 1 { continue }
+            let next = stepped(step.at, side)
+            if next.y < 0 || next.y >= ceiling { continue }
+            if apart(next.x, start.x) > range || apart(next.z, start.z) > range { continue }
+            let key = section_key(next.x, next.y, next.z)
+            if seen.contains(key) { continue }
+            seen.insert(key, true)
+            line.push(Step { at: next, from: opposite(side), travelled: step.travelled | (1u8 << side) })
+        }
+    }
+    seen
+}

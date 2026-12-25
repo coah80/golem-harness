@@ -1,0 +1,56 @@
+namespace lens
+
+const WIDE: u64 = 64
+const OLD_LIMBS: [[u64; 6]; 12] = [
+    [4, 16, 20, 48, 4, 4], [8, 16, 24, 48, 4, 4], [0, 20, 24, 52, 4, 12], [4, 20, 20, 52, 4, 12],
+    [8, 20, 16, 52, 4, 12], [12, 20, 28, 52, 4, 12], [44, 16, 36, 48, 4, 4], [48, 16, 40, 48, 4, 4],
+    [40, 20, 40, 52, 4, 12], [44, 20, 36, 52, 4, 12], [48, 20, 32, 52, 4, 12], [52, 20, 44, 52, 4, 12]
+]
+
+fn grown(px: Vec<u32>) -> Vec<u32> {
+    let out: Vec<u32> = Vec.filled(WIDE * WIDE, 0)
+    for i in 0..px.len() { out[i] = px[i] }
+    for limb in OLD_LIMBS {
+        for y in 0..limb[5] {
+            for x in 0..limb[4] {
+                out[(limb[3] + y) * WIDE + limb[2] + limb[4] - 1 - x] = px[(limb[1] + y) * WIDE + limb[0] + x]
+            }
+        }
+    }
+    if !any_clear(px, 32, 0, 64, 32) { clear(mut out, 32, 0, 64, 32) }
+    out
+}
+
+fn any_clear(px: Vec<u32>, left: u64, top: u64, right: u64, bottom: u64) -> bool {
+    for y in top..bottom {
+        for x in left..right {
+            if (px[y * WIDE + x] >> 24) < 128 { return true }
+        }
+    }
+    false
+}
+
+fn clear(mut px: Vec<u32>, left: u64, top: u64, right: u64, bottom: u64) {
+    for y in top..bottom {
+        for x in left..right { px[y * WIDE + x] = px[y * WIDE + x] & 0xffffff }
+    }
+}
+
+fn fill_in(mut px: Vec<u32>, left: u64, top: u64, right: u64, bottom: u64) {
+    for y in top..bottom {
+        for x in left..right { px[y * WIDE + x] = px[y * WIDE + x] | 0xff000000 }
+    }
+}
+
+pub fn Pictures.dress(mut p: Pictures, id: str, bytes: [u8]) -> bool {
+    let .Some((w, h, px)) = pixels_of(bytes) else { return false }
+    let out = if w == WIDE && h == WIDE / 2 && !id.contains("cape") { grown(px) } else { px.clone() }
+    let tall = out.len() / w
+    if w == WIDE && tall == WIDE {
+        fill_in(mut out, 0, 0, 32, 16)
+        fill_in(mut out, 0, 16, 64, 32)
+        fill_in(mut out, 16, 48, 48, 64)
+    }
+    p.put(id, w, tall, move out)
+    true
+}

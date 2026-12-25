@@ -1,0 +1,418 @@
+namespace lens
+
+const DEEPEST: u32 = 32
+const CENTER: Point = Point { x: 8.0, y: 8.0, z: 8.0 }
+const HOLLOW: [str; 10] = [
+    "air", "cave_air", "void_air", "barrier", "light", "structure_void", "moving_piston", "end_portal", "end_gateway",
+    "structure_air"
+]
+
+pub struct Cloth { pub key: str, pub name: str, pub clear: bool }
+
+struct Side {
+    side: u8
+    uvs: Option<[Spot; 4]>
+    texture: str
+    clear: bool
+    spin: u32
+    cull: u8
+    tint: i64
+}
+
+struct Element { from: Point, to: Point, tilt: Place, sides: Vec<Side>, shade: bool, glow: bool }
+
+pub struct Model {
+    pub textures: Vec<Cloth>
+    elements: Vec<Element>
+    children: Vec<Model>
+    pub gui: Option<Place>
+}
+
+struct Variant { model: str, turn: Place, locked: bool, weight: u64 }
+
+enum When { Always, All(Vec<When>), Any(Vec<When>), Same { key: str, values: Vec<str>, negated: bool } }
+
+struct Part { when: When, options: Vec<Variant> }
+
+struct Blockstate { variants: Vec<Part>, multipart: Vec<Part> }
+
+pub struct Choice { pub weight: u64, pub faces: Vec<Face> }
+
+pub struct Blocks { pub models: Vec<Model>, places: Map<str, u64>, states: Map<str, Blockstate> }
+
+pub fn Blocks.new() -> Blocks { Blocks { models: [], places: [], states: [] } }
+
+fn Model.blank() -> Model { Model { textures: [], elements: [], children: [], gui: .None } }
+
+pub fn Model.is_shaped(m: Model) -> bool { !m.elements.is_empty() || !m.children.is_empty() }
+
+fn cloth_in(key: str, v: std.json.Value) -> Cloth {
+    if v.is_object() {
+        Cloth { key: key.clone(), name: text_of(v, "sprite"), clear: flag_of(v, "force_translucent") }
+    } else {
+        Cloth { key: key.clone(), name: plain_text(v), clear: false }
+    }
+}
+
+fn dress(mut textures: Vec<Cloth>, move cloth: Cloth) {
+    let key = cloth.key.clone()
+    if textures.find_index({ c => c.key == key }) is .Some(at) { textures[at] = move cloth } else { textures.push(move cloth) }
+}
+
+fn textures_in(v: std.json.Value, mut textures: Vec<Cloth>) {
+    if v.get_view("textures") is .Some(own) && own is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() { dress(mut textures, cloth_in(keys.get(i), values.get(i))) }
+    }
+}
+
+fn radians(degrees: f32) -> f32 { degrees * PI / 180.0 }
+
+fn tilt_in(element: std.json.Value) -> Place {
+    let .Some(r) = element.get_view("rotation") else { return still() }
+    let origin = point_of(r, "origin", CENTER)
+    let axis = text_of(r, "axis")
+    if axis != "" {
+        let angle = radians(number_of(r, "angle", 0.0))
+        let stretch: f32 = if flag_of(r, "rescale") { 1.0 / std.f32.cos(angle) } else { 1.0 }
+        return about(axis.byte(0), angle, origin, stretch)
+    }
+    chain([
+        about('x', radians(number_of(r, "x", 0.0)), origin, 1.0)
+        about('y', radians(number_of(r, "y", 0.0)), origin, 1.0)
+        about('z', radians(number_of(r, "z", 0.0)), origin, 1.0)
+    ])
+}
+
+fn side_in(name: str, v: std.json.Value) -> Side {
+    let n = numbers_of(v, "uv")
+    let cloth = if v.get_view("texture") is .Some(t) { cloth_in("", t) } else { Cloth { key: "", name: "", clear: false } }
+    Side {
+        side: side_named(name)
+        uvs: if n.len() == 4 { .Some(uv_box(n[0], n[1], n[2], n[3])) } else { .None }
+        texture: cloth.name
+        clear: cloth.clear
+        spin: (((whole_of(v, "rotation", 0) % 360) + 360) % 360 / 90).to_u32()
+        cull: side_named(text_of(v, "cullface"))
+        tint: whole_of(v, "tintindex", -1)
+    }
+}
+
+fn element_in(v: std.json.Value) -> Element {
+    let sides: Vec<Side> = []
+    if v.get_view("faces") is .Some(faces) && faces is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() {
+            let side = side_in(keys.get(i), values.get(i))
+            if side.side != NO_SIDE { sides.push(move side) }
+        }
+    }
+    Element {
+        from: point_of(v, "from", point(0.0, 0.0, 0.0))
+        to: point_of(v, "to", point(16.0, 16.0, 16.0))
+        tilt: tilt_in(v)
+        sides
+        shade: !has(v, "shade") || flag_of(v, "shade")
+        glow: number_of(v, "light_emission", 0.0) > 0.0
+    }
+}
+
+fn gui_in(v: std.json.Value) -> Option<Place> {
+    let .Some(display) = v.get_view("display") else { return .None }
+    let .Some(gui) = display.get_view("gui") else { return .None }
+    let turn = point_of(gui, "rotation", point(0.0, 0.0, 0.0))
+    let slide = point_of(gui, "translation", point(0.0, 0.0, 0.0))
+    let size = point_of(gui, "scale", point(1.0, 1.0, 1.0))
+    .Some(chain([
+        shifted(-8.0, -8.0, -8.0)
+        scaled(size.x, size.y, size.z)
+        turned('z', radians(turn.z))
+        turned('y', radians(turn.y))
+        turned('x', radians(turn.x))
+        shifted(slide.x, slide.y, slide.z)
+    ]))
+}
+
+fn Blocks.read_model(mut b: Blocks, packs: Packs, v: std.json.Value, move base: Model, depth: u32) -> Model {
+    let model = move base
+    textures_in(v, mut model.textures)
+    if v.get_view("elements") is .Some(elements) {
+        model.elements = []
+        for i in 0..elements.len() {
+            if elements.at_view(i) is .Some(e) { model.elements.push(element_in(e)) }
+        }
+    }
+    if gui_in(v) is .Some(gui) { model.gui = .Some(gui) }
+    for key in ["children", "parts"] {
+        if v.get_view(key) is .Some(children) && children is std.json.Value.Object { values, .. } {
+            for i in 0..values.len() {
+                if values.get(i).is_object() { model.children.push(b.child(packs, values.get(i), model.textures, depth + 1)) }
+            }
+        }
+    }
+    model
+}
+
+fn Blocks.child(mut b: Blocks, packs: Packs, v: std.json.Value, textures: Vec<Cloth>, depth: u32) -> Model {
+    let parent = text_of(v, "parent")
+    let source = if parent == "" { text_of(v, "model") } else { parent }
+    let base = b.based_on(packs, source, depth)
+    let dressed = textures.clone()
+    for cloth in base.textures { dress(mut dressed, cloth.clone()) }
+    base.textures = dressed
+    b.read_model(packs, v, move base, depth)
+}
+
+pub fn Blocks.model(mut b: Blocks, packs: Packs, id: str, depth: u32) -> u64 {
+    let key = full(id)
+    if b.places.lookup_str(key) is .Some(at) { return at }
+    let own = packs.json(asset("models", key, ".json")) ?? std.json.Value.Null
+    let parent = text_of(own, "parent")
+    let base = if parent.contains("builtin/") { Model.blank() } else { b.based_on(packs, parent, depth) }
+    b.keep(key, b.read_model(packs, own, move base, depth))
+}
+
+fn Blocks.keep(mut b: Blocks, key: str, move made: Model) -> u64 {
+    b.models.push(move made)
+    b.places.insert(key.clone(), b.models.len() - 1)
+    b.models.len() - 1
+}
+
+pub fn Blocks.based_on(mut b: Blocks, packs: Packs, id: str, depth: u32) -> Model {
+    if id == "" || depth > DEEPEST { return Model.blank() }
+    let at = b.model(packs, id, depth + 1)
+    b.models[at].clone()
+}
+
+fn Blocks.variant_in(mut b: Blocks, packs: Packs, v: std.json.Value) -> Variant {
+    let model = text_of(v, "model")
+    if v.get_view("model") is .Some(written) && written.is_object() {
+        model = "lens:inline/${b.models.len()}"
+        let _ = b.keep(model, b.child(packs, written, [], 0))
+    }
+    let x = number_of(v, "x", 0.0)
+    let y = number_of(v, "y", 0.0)
+    let z = number_of(v, "z", 0.0)
+    Variant {
+        model
+        turn: chain([about('z', -radians(z), CENTER, 1.0), about('x', -radians(x), CENTER, 1.0), about('y', -radians(y), CENTER, 1.0)])
+        locked: flag_of(v, "uvlock") && (x != 0.0 || y != 0.0 || z != 0.0)
+        weight: std.num.max(whole_of(v, "weight", 1), 1).to_u64()
+    }
+}
+
+fn Blocks.options_in(mut b: Blocks, packs: Packs, v: std.json.Value) -> Vec<Variant> {
+    if !v.is_array() { return [b.variant_in(packs, v)] }
+    let out: Vec<Variant> = []
+    for i in 0..v.len() {
+        if v.at_view(i) is .Some(one) { out.push(b.variant_in(packs, one)) }
+    }
+    out
+}
+
+fn same(key: str, value: str) -> When {
+    let negated = value.starts_with("!")
+    let wanted = if negated { value[1..].clone() } else { value.clone() }
+    When.Same { key: key.clone(), values: wanted.split("|"), negated }
+}
+
+fn when_in(v: std.json.Value) -> When {
+    let all: Vec<When> = []
+    if v is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() {
+            let key = keys.get(i)
+            let value = values.get(i)
+            if key != "OR" && key != "AND" {
+                all.push(same(key, plain_text(value)))
+                continue
+            }
+            let inner: Vec<When> = []
+            for j in 0..value.len() {
+                if value.at_view(j) is .Some(one) { inner.push(when_in(one)) }
+            }
+            all.push(if key == "OR" { When.Any(inner) } else { When.All(inner) })
+        }
+    }
+    When.All(all)
+}
+
+fn when_named(name: str) -> When {
+    let all: Vec<When> = []
+    for pair in name.split(",") {
+        let cut = pair.find("=") ?? pair.len()
+        if cut == pair.len() { continue }
+        let key: str = pair[0..cut].clone()
+        let value: str = pair[cut + 1..].clone()
+        all.push(same(key, value))
+    }
+    When.All(all)
+}
+
+fn When.fits(w: When, props: Props) -> bool {
+    match w {
+        .Always => true
+        .All(list) => list.all { one => one.fits(props) }
+        .Any(list) => list.any { one => one.fits(props) }
+        .Same { key, values, negated } => {
+            let own = props.get(key) ?? "undefined"
+            values.any({ v => v == own }) != negated
+        }
+    }
+}
+
+fn Blocks.read_state(mut b: Blocks, packs: Packs, id: str) -> Blockstate {
+    let out = Blockstate { variants: [], multipart: [] }
+    let v = packs.json(asset("blockstates", id, ".json")) ?? std.json.Value.Null
+    if v.get_view("variants") is .Some(variants) && variants is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() {
+            out.variants.push(Part { when: when_named(keys.get(i)), options: b.options_in(packs, values.get(i)) })
+        }
+    }
+    if v.get_view("multipart") is .Some(parts) {
+        for i in 0..parts.len() {
+            if parts.at_view(i) is .Some(part) && part.get_view("apply") is .Some(apply) {
+                let when = if part.get_view("when") is .Some(w) { when_in(w) } else { When.Always }
+                out.multipart.push(Part { when, options: b.options_in(packs, apply) })
+            }
+        }
+    }
+    out
+}
+
+fn Blocks.choices(mut b: Blocks, packs: Packs, id: str, props: Props) -> Vec<(u64, Vec<Variant>)> {
+    if !b.states.contains_str(id) {
+        let made = b.read_state(packs, id)
+        b.states.insert(id.clone(), made)
+    }
+    let .Some(state) = b.states.get_view_str(id) else { return [] }
+    if !state.multipart.is_empty() {
+        let all: Vec<Variant> = []
+        for part in state.multipart {
+            if part.when.fits(props) && !part.options.is_empty() { all.push(part.options[0].clone()) }
+        }
+        return [(1, all)]
+    }
+    for part in state.variants {
+        if part.when.fits(props) { return part.options.map { v => (v.weight, [v.clone()]) } }
+    }
+    []
+}
+
+pub fn texture_named(textures: Vec<Cloth>, name: str, clear: bool) -> (str, bool) {
+    let at = name.clone()
+    let faint = clear
+    for depth in 0..DEEPEST {
+        if at == "" { return ("", faint) }
+        let marked = at.starts_with("#")
+        let key = if marked { at[1..].clone() } else { at.clone() }
+        let found: Option<u64> = if marked || !at.contains("/") { textures.find_index { c => c.key == key } } else { .None }
+        let .Some(i) = found else { return (if marked { "" } else { full(at) }, faint) }
+        faint = faint || textures[i].clear
+        at = textures[i].name.clone()
+    }
+    ("", faint)
+}
+
+fn spun(uvs: [Spot; 4], turns: u32) -> [Spot; 4] {
+    let out = uvs
+    for i in 0..turns { out = [out[2], out[0], out[3], out[1]] }
+    out
+}
+
+fn Side.face(s: Side, e: Element, set: Setting) -> Face {
+    let uvs = spun(s.uvs ?? plain_uv(s.side, e.from, e.to), s.spin)
+    if set.locked {
+        let toward = facing(set.turn.aim(normal_of(s.side)))
+        for i in 0u64..4 { uvs[i] = spot_on(toward, set.turn.put(point_under(s.side, uvs[i]))) }
+    }
+    for i in 0u64..4 { uvs[i] = Spot { u: uvs[i].u / 16.0, v: uvs[i].v / 16.0 } }
+    sheet(s.side, e.from, e.to, uvs).moved(e.tilt.then(set.turn))
+}
+
+fn turned_side(side: u8, turn: Place) -> u8 { if side == NO_SIDE { side } else { facing(turn.aim(normal_of(side))) } }
+
+@derive(Copy)
+struct Setting { turn: Place, locked: bool }
+
+fn Model.draw(m: Model, packs: Packs, mut pictures: Pictures, dyes: Dyes, set: Setting, mut out: Vec<Face>) {
+    for e in m.elements {
+        for s in e.sides {
+            let (texture, clear) = texture_named(m.textures, s.texture, s.clear)
+            let picture = if texture == "" { MISSING } else { pictures.find(packs, texture) }
+            let look = pictures.all[picture.to_u64()].clarity
+            out.push(Face {
+                picture
+                tint: dyes.tint(s.tint, pictures.all[picture.to_u64()].gray)
+                cull: turned_side(s.cull, set.turn)
+                blend: clear || look == .Blend
+                shade: e.shade
+                glow: e.glow
+                ..s.face(e, set)
+            })
+        }
+    }
+    for child in m.children { child.draw(packs, mut pictures, dyes, set, mut out) }
+}
+
+pub fn Blocks.faces(mut b: Blocks, packs: Packs, mut pictures: Pictures, model: str, dyes: Dyes) -> Vec<Face> {
+    let out: Vec<Face> = []
+    b.based_on(packs, model, 0).draw(packs, mut pictures, dyes, Setting { turn: still(), locked: false }, mut out)
+    out
+}
+
+fn particle(textures: Vec<Cloth>) -> str {
+    let (named_so, _) = texture_named(textures, "#particle", false)
+    if named_so != "" || textures.is_empty() { return named_so }
+    texture_named(textures, "#${textures[0].key}", false).0
+}
+
+pub fn Blocks.particle(mut b: Blocks, packs: Packs, id: str, props: Props) -> str {
+    for choice in b.choices(packs, id, props) {
+        for variant in choice.1 {
+            let found = particle(b.based_on(packs, variant.model, 0).textures)
+            if found != "" { return found }
+        }
+    }
+    ""
+}
+
+pub fn boxes(picture: u32, blend: bool, shapes: Vec<[f32; 6]>) -> Vec<Face> {
+    let out: Vec<Face> = []
+    for s in shapes {
+        let from = point(s[0], s[1], s[2]).times(16.0)
+        let to = point(s[3], s[4], s[5]).times(16.0)
+        for side in [SOUTH, NORTH, WEST, EAST, UP, DOWN] {
+            let uvs = plain_uv(side, from, to)
+            for i in 0u64..4 { uvs[i] = Spot { u: uvs[i].u / 16.0, v: uvs[i].v / 16.0 } }
+            out.push(Face { picture, blend, ..sheet(side, from, to, uvs) })
+        }
+    }
+    out
+}
+
+pub fn sides_where(faces: Vec<Face>, pictures: Pictures, solid: bool) -> u8 {
+    let out: u8 = 0
+    for f in faces {
+        if solid && (f.blend || pictures.all[f.picture.to_u64()].clarity != .Solid) { continue }
+        for side in 0u8..6 {
+            if f.spans(side) { out |= 1u8 << side }
+        }
+    }
+    out
+}
+
+pub fn is_hollow(id: str) -> bool {
+    let n = named(id)
+    n.space == "minecraft" && listed(HOLLOW, n.path)
+}
+
+pub fn Blocks.drawn(mut b: Blocks, packs: Packs, mut pictures: Pictures, id: str, props: Props) -> Vec<Choice> {
+    let out: Vec<Choice> = []
+    let dyes = Dyes { id: id.clone(), props: props.clone(), own: [] }
+    for option in b.choices(packs, id, props) {
+        let faces: Vec<Face> = []
+        for v in option.1 {
+            b.based_on(packs, v.model, 0).draw(packs, mut pictures, dyes, Setting { turn: v.turn, locked: v.locked }, mut faces)
+        }
+        if !faces.is_empty() { out.push(Choice { weight: option.0, faces }) }
+    }
+    out
+}

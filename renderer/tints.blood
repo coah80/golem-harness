@@ -1,0 +1,68 @@
+namespace lens
+
+const GRASSY: [str; 9] = [
+    "grass_block", "grass", "short_grass", "tall_grass", "fern", "large_fern", "potted_fern", "bush", "sugar_cane"
+]
+const LEAVED: [str; 6] = ["oak_leaves", "jungle_leaves", "acacia_leaves", "dark_oak_leaves", "mangrove_leaves", "vine"]
+const WATERY: [str; 3] = ["water", "bubble_column", "water_cauldron"]
+const LEAFY: [str; 6] = ["leaves", "vine", "foliage", "leaf", "ivy", "hedge"]
+
+pub struct Dyes { pub id: str, pub props: Props, pub own: Vec<Tint> }
+
+pub fn listed(names: [str], name: str) -> bool { names.any { n => n == name } }
+
+pub fn mentions(name: str, words: [str]) -> bool { words.any { w => name.contains(w) } }
+
+fn channel(part: f32) -> u32 { (std.f32.clamp(part, 0.0, 1.0) * 255.0).to_u32() }
+
+pub fn rgb(r: u32, g: u32, b: u32) -> u32 { (r << 16) | (g << 8) | b }
+
+fn wire(power: u32) -> u32 {
+    let strength = power.to_f32() / 15.0
+    let base: f32 = if strength > 0.0 { 0.4 } else { 0.3 }
+    rgb(
+        channel(strength * 0.6 + base),
+        channel(strength * strength * 0.7 - 0.5),
+        channel(strength * strength * 0.6 - 0.7)
+    )
+}
+
+fn fixed(name: str) -> Option<u32> {
+    match name {
+        "spruce_leaves" => .Some(0x619961)
+        "birch_leaves" => .Some(0x80a755)
+        "attached_melon_stem" | "attached_pumpkin_stem" => .Some(0xe0c71c)
+        "lily_pad" => .Some(0x208030)
+        _ => .None
+    }
+}
+
+pub fn tint_of(id: str, props: Props, index: i64, gray: bool) -> Tint {
+    if index < 0 { return .Plain }
+    let n = named(id)
+    if n.space != "minecraft" {
+        if !gray { return .Plain }
+        return if mentions(n.path, LEAFY) { .Foliage } else { .Grass }
+    }
+    if fixed(n.path) is .Some(color) { return .Fixed(color) }
+    match n.path {
+        "redstone_wire" => { return .Fixed(wire(props.number("power"))) }
+        "melon_stem" | "pumpkin_stem" => {
+            let age = std.num.min(props.number("age"), 7)
+            return .Fixed(rgb(age * 32, 255 - age * 8, age * 4))
+        }
+        "pink_petals" | "wildflowers" => { return if index == 0 { .Plain } else { .Grass } }
+        "leaf_litter" => { return .Dry }
+        _ => ()
+    }
+    if listed(GRASSY, n.path) { return .Grass }
+    if listed(LEAVED, n.path) { return .Foliage }
+    if listed(WATERY, n.path) { .Water } else { .Plain }
+}
+
+pub fn Dyes.of(id: str) -> Dyes { Dyes { id: id.clone(), props: Props.new(), own: [] } }
+
+pub fn Dyes.tint(d: Dyes, index: i64, gray: bool) -> Tint {
+    if index >= 0 && index.to_u64() < d.own.len() { return d.own[index.to_u64()] }
+    tint_of(d.id, d.props, index, gray)
+}

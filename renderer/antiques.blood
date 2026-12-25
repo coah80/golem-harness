@@ -1,0 +1,78 @@
+namespace lens
+
+const OLD_DOUBLE: str = "entity/chest/normal_double"
+const HAIR: f32 = 0.001
+
+struct Crate { u: f32, v: f32, at: Point, size: Point }
+
+fn unfolded(c: Crate, wide: f32, high: f32) -> Vec<Face> {
+    let w = c.size.x
+    let h = c.size.y
+    let d = c.size.z
+    let to = c.at.plus(c.size)
+    let left = c.u + d
+    let top = c.v + d
+    let out: Vec<Face> = []
+    for (side, u, v, across, down) in [
+        (WEST, c.u, top, d, h), (NORTH, left, top, w, h), (EAST, left + w, top, d, h), (SOUTH, left + w + d, top, w, h)
+    ] {
+        out.push(sheet(side, c.at, to, uv_box((u + across) / wide, (v + down) / high, u / wide, v / high)))
+    }
+    out.push(sheet(DOWN, c.at, to, uv_box(left / wide, c.v / high, (left + w) / wide, top / high)))
+    out.push(sheet(UP, c.at, to, uv_box((left + w) / wide, top / high, (left + w * 2.0) / wide, c.v / high)))
+    out
+}
+
+fn old_chest(wide: f32) -> Vec<Face> {
+    let out: Vec<Face> = []
+    for c in [
+        Crate { u: 0.0, v: 0.0, at: point(1.0, 2.0, 1.0), size: point(wide, 5.0, 14.0) }
+        Crate { u: 0.0, v: 0.0, at: point(wide / 2.0, 5.0, 0.0), size: point(2.0, 4.0, 1.0) }
+        Crate { u: 0.0, v: 19.0, at: point(1.0, 6.0, 1.0), size: point(wide, 10.0, 14.0) }
+    ] { out.append_move(unfolded(c, if wide > 16.0 { 128.0 } else { 64.0 }, 64.0)) }
+    out
+}
+
+fn Face.within(f: Face, from: f32, to: f32) -> Option<Face> {
+    let c = f.corners
+    if c[0].x == c[1].x { return if c[0].x >= from && c[0].x <= to { .Some(f) } else { .None } }
+    let points: Vec<Point> = []
+    let spots: Vec<Spot> = []
+    for (i, j) in [(0u64, 1u64), (1, 0), (2, 3), (3, 2)] {
+        let x = std.f32.max(from, std.f32.min(to, c[i].x))
+        let t = (x - c[i].x) / (c[j].x - c[i].x)
+        points.push(c[i].plus(c[j].minus(c[i]).times(t)))
+        spots.push(Spot { u: f.uvs[i].u + (f.uvs[j].u - f.uvs[i].u) * t, v: f.uvs[i].v + (f.uvs[j].v - f.uvs[i].v) * t })
+    }
+    if std.f32.abs(points[0].x - points[1].x) < HAIR { return .None }
+    .Some(Face {
+        corners: [points[0], points[1], points[2], points[3]]
+        uvs: [spots[0], spots[1], spots[2], spots[3]]
+        ..f
+    })
+}
+
+pub fn Studio.is_antique(s: Studio) -> bool { s.packs.has_picture(OLD_DOUBLE) }
+
+pub fn Studio.stencil(mut s: Studio, id: str) -> str {
+    if !s.is_antique() { return id.clone() }
+    let made = "golem:stencil/$id"
+    if s.pictures.placed(made).is_some() { return made }
+    let .Some(bytes) = s.packs.read(asset("textures", id, ".png")) else { return id.clone() }
+    let .Some((w, h, px)) = pixels_of(bytes) else { return id.clone() }
+    s.pictures.put(made, w, h, px.map { p => packed(255, 255, 255, if p >> 24 == 0 { 0 } else { p & 255 }) })
+    made
+}
+
+pub fn Studio.antique_chest(mut s: Studio, look: str, half: str, place: Place) -> Vec<Face> {
+    let ending = if half == "single" { "" } else { "_double" }
+    let texture = s.first_picture(["entity/chest/$look$ending", "entity/chest/normal$ending"])
+    let picture = s.pictures.find(s.packs, texture)
+    let start: f32 = if half == "left" { 16.0 } else { 0.0 }
+    let kept: Vec<Face> = []
+    for f in old_chest(if half == "single" { 14.0 } else { 30.0 }) {
+        if f.within(start, start + 16.0) is .Some(part) { kept.push(part) }
+    }
+    let upright = chain([shifted(-start, 0.0, 0.0), scaled(1.0, -1.0, -1.0), shifted(0.0, 16.0, 16.0), place])
+    s.painted(moved(kept, upright), picture, .Plain, false)
+}

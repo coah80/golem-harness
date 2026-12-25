@@ -1,0 +1,42 @@
+namespace lens
+
+pub struct Props { pub keys: Vec<str>, pub values: Vec<str> }
+
+pub fn Props.new() -> Props { Props { keys: [], values: [] } }
+
+pub fn Props.of(pairs: [(str, str)]) -> Props {
+    let out = Props.new()
+    for pair in pairs { out.set(pair.0, pair.1) }
+    out
+}
+
+pub fn Props.read(v: std.json.Value) -> Props {
+    let out = Props.new()
+    if v is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() { out.set(keys.get(i), plain_text(values.get(i))) }
+    }
+    out
+}
+
+pub fn Props.set(mut p: Props, key: str, value: str) {
+    p.keys.push(key.clone())
+    p.values.push(value.clone())
+}
+
+pub fn Props.get(p: Props, key: str) -> Option<str> {
+    for i in 0..p.keys.len() {
+        if p.keys[i] == key { return .Some(p.values[i].clone()) }
+    }
+    .None
+}
+
+pub fn Props.is(p: Props, key: str, value: str) -> bool {
+    for i in 0..p.keys.len() {
+        if p.keys[i] == key { return p.values[i] == value }
+    }
+    false
+}
+
+pub fn Props.number(p: Props, key: str) -> u32 {
+    (std.text.parse_u64(p.get(key) ?? "0") ?? 0).to_u32()
+}

@@ -1,0 +1,10 @@
+Package {
+    name: "renderer"
+    entry: "lens.main"
+    caps: [.Fs, .Stdio, .Clock, .Scheduler, .Env]
+    deps: [
+        Dep { name: "zip", source: .Blood }
+        Dep { name: "image", source: .Blood }
+        Dep { name: "regex", source: .Blood }
+    ]
+}

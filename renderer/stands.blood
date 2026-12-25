@@ -1,0 +1,227 @@
+namespace lens
+
+const DYE_NAMES: [str; 16] = [
+    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue",
+    "brown", "green", "red", "black"
+]
+const DYES: [u32; 16] = [
+    0xf9fffe, 0xf9801d, 0xc74ebd, 0x3ab3da, 0xfed83d, 0x80c71f, 0xf38baa, 0x474f52, 0x9d9d97, 0x169c9c, 0x8932b8, 0x3c44aa,
+    0x835432, 0x5e7c16, 0xb02e26, 0x1d1d21
+]
+
+pub fn dye(index: u64) -> u32 { DYES[index % 16] }
+
+pub fn dye_named(name: str) -> u32 {
+    if DYE_NAMES.find_index({ n => n == name }) is .Some(i) { DYES[i] } else { DYES[0] }
+}
+
+fn quarter(facing: str) -> f32 {
+    let turns: f32 = match facing {
+        "west" => 1.0
+        "north" => 2.0
+        "east" => 3.0
+        _ => 0.0
+    }
+    -turns * QUARTER
+}
+
+fn sixteenth(props: Props) -> f32 { -props.number("rotation").to_f32() * QUARTER / 4.0 }
+
+fn heading(props: Props) -> f32 {
+    if props.get("facing") is .Some(facing) { quarter(facing) } else { sixteenth(props) }
+}
+
+pub fn without(name: str, ending: str) -> str {
+    let bare = name.strip_suffix(ending) ?? name.clone()
+    bare.strip_suffix("_") ?? bare
+}
+
+fn wall_shift(facing: str, by: f32) -> Place {
+    match facing {
+        "north" => shifted(0.0, 0.0, by)
+        "south" => shifted(0.0, 0.0, -by)
+        "west" => shifted(by, 0.0, 0.0)
+        _ => shifted(-by, 0.0, 0.0)
+    }
+}
+
+fn stuck_to(facing: str) -> Place {
+    match facing {
+        "down" => turned('x', PI)
+        "north" => turned('x', -QUARTER)
+        "south" => turned('x', QUARTER)
+        "west" => turned('z', QUARTER)
+        "east" => turned('z', -QUARTER)
+        _ => still()
+    }
+}
+
+fn Studio.piece(mut s: Studio, layer: str, sheets: [str], place: Place, tint: Tint, parts: [str]) -> Vec<Face> {
+    for name in sheets {
+        let id = if name.contains(":") { name.clone() } else { "entity/$name" }
+        if s.pictures.placed(id).is_none() && !s.packs.has_picture(id) { continue }
+        let picture = s.pictures.find(s.packs, id)
+        return s.painted(moved(s.layers.faces(layer, parts), place), picture, tint, false)
+    }
+    []
+}
+
+pub fn Studio.painted(s: Studio, faces: Vec<Face>, picture: u32, tint: Tint, glow: bool) -> Vec<Face> {
+    let blend = s.pictures.clarity(picture) == .Blend
+    faces.map { f => Face { picture, tint, glow, blend, shade: true, ..f } }
+}
+
+fn Studio.chest(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let bare = name.strip_prefix("waxed_") ?? name.clone()
+    let kind = without(bare, "chest")
+    let aged = without(kind, "copper")
+    let look = if kind.ends_with("copper") { if aged == "" { "copper" } else { "copper_$aged" } } else if kind == "" { "normal" } else { kind }
+    let half = props.get("type") ?? "single"
+    let ending = if half == "single" { "" } else { "_$half" }
+    let layer = if half == "single" { "chest" } else { "double_chest_$half" }
+    let place = about('y', heading(props), point(8.0, 8.0, 8.0), 1.0)
+    if s.is_antique() { return s.antique_chest(look, half, place) }
+    s.piece(layer, ["chest/$look$ending", "chest/normal$ending"], place, .Plain, [])
+}
+
+fn Studio.shulker(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let color = without(name, "shulker_box")
+    let sheet = if color == "" { "shulker/shulker" } else { "shulker/shulker_$color" }
+    let facing = stuck_to(props.get("facing") ?? "up")
+    s.piece("shulker_box", [sheet], chain([shifted(0.0, -16.0, 0.0), scaled(1.0, -1.0, -1.0), facing, shifted(8.0, 8.0, 8.0)]), .Plain, [])
+}
+
+struct Banner { layer: str, cloth: str, parts: Vec<str>, flag: Vec<str>, place: Place, drop: Place }
+
+fn Studio.banner_for(s: Studio, props: Props) -> Banner {
+    let on_wall = props.get("facing").is_some()
+    let third: f32 = 2.0 / 3.0
+    let size = scaled(third, -third, -third)
+    let turn = turned('y', heading(props))
+    let kind = if on_wall { "wall_banner" } else { "standing_banner" }
+    if s.layers.has(kind) {
+        let place = chain([size, turn, shifted(8.0, 0.0, 8.0)])
+        return Banner { layer: kind.clone(), cloth: "$kind#flag", parts: [], flag: [], place, drop: still() }
+    }
+    let place = if on_wall {
+        chain([size, shifted(0.0, -5.0, -7.0), turn, shifted(8.0, -8.0 / 3.0, 8.0)])
+    } else {
+        chain([size, turn, shifted(8.0, 0.0, 8.0)])
+    }
+    let parts: Vec<str> = if on_wall { ["bar"] } else { ["pole", "bar"] }
+    Banner { layer: "banner", cloth: "banner", parts, flag: ["flag"], place, drop: shifted(0.0, -32.0, 0.0) }
+}
+
+pub fn Studio.cloth(mut s: Studio, props: Props, sheets: [str], tint: Tint) -> Vec<Face> {
+    let b = s.banner_for(props)
+    s.piece(b.cloth, sheets, b.drop.then(b.place), tint, b.flag)
+}
+
+fn Studio.banner(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let color = dye_named(without(without(name, "banner"), "wall"))
+    let sheets = ["banner/banner_base", "banner_base"]
+    let b = s.banner_for(props)
+    let out = s.piece(b.layer, sheets, b.place, .Plain, b.parts)
+    out.append_move(s.cloth(props, ["banner/base", "banner/banner_base", "banner_base"], .Fixed(color)))
+    out
+}
+
+struct Skull { layer: str, sheets: Vec<str> }
+
+fn skull_of(name: str) -> Option<Skull> {
+    match name.replace("wall_", "") {
+        "skeleton_skull" => .Some(Skull { layer: "skeleton_skull", sheets: ["skeleton/skeleton"] })
+        "wither_skeleton_skull" => .Some(Skull { layer: "wither_skeleton_skull", sheets: ["skeleton/wither_skeleton"] })
+        "zombie_head" => .Some(Skull { layer: "zombie_head", sheets: ["zombie/zombie"] })
+        "creeper_head" => .Some(Skull { layer: "creeper_head", sheets: ["creeper/creeper"] })
+        "piglin_head" => .Some(Skull { layer: "piglin_head", sheets: ["piglin/piglin"] })
+        "dragon_head" => .Some(Skull {
+            layer: "dragon_skull"
+            sheets: ["enderdragon/dragon", "ender_dragon/ender_dragon", "enderdragon/ender_dragon"]
+        })
+        "player_head" => .Some(Skull { layer: "player_head", sheets: ["player/wide/steve", "steve"] })
+        _ => .None
+    }
+}
+
+pub fn head_place(props: Props) -> Place {
+    let mirrored = scaled(-1.0, -1.0, 1.0)
+    if props.get("facing") is .Some(facing) {
+        return chain([mirrored, turned('y', quarter(facing) + PI), shifted(8.0, 4.0, 8.0), wall_shift(facing, 4.0)])
+    }
+    chain([mirrored, turned('y', sixteenth(props)), shifted(8.0, 0.0, 8.0)])
+}
+
+fn Studio.skull(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let .Some(found) = skull_of(name) else { return [] }
+    s.piece(found.layer, found.sheets, head_place(props), .Plain, [])
+}
+
+fn Studio.bed(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let place = chain([
+        turned('x', QUARTER)
+        shifted(0.0, 9.0, 0.0)
+        shifted(-8.0, 0.0, -8.0)
+        turned('y', heading(props) + PI)
+        shifted(8.0, 0.0, 8.0)
+    ])
+    s.piece("bed_${props.get("part") ?? "foot"}", ["bed/${without(name, "bed")}"], place, .Plain, [])
+}
+
+pub fn Studio.sign(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let named_wood = without(without(without(name, "sign"), "hanging"), "wall")
+    let wood = if named_wood == "" { "oak" } else { named_wood }
+    let on_wall = props.get("facing").is_some()
+    let turn = turned('y', heading(props))
+    if name.contains("hanging") {
+        let kind = if on_wall { "wall" } else { "ceiling" }
+        let layer = s.layers.first(["hanging_sign/$wood/$kind", "hanging_sign/$wood"])
+        let place = chain([scaled(1.0, -1.0, -1.0), shifted(0.0, 5.0, 0.0), turn, shifted(8.0, 10.0, 8.0)])
+        return s.piece(layer, ["signs/hanging/$wood"], place, .Plain, [])
+    }
+    let layer = s.layers.first(["sign/${if on_wall { "wall" } else { "standing" }}/$wood", "sign/$wood"])
+    let third: f32 = 2.0 / 3.0
+    let size = scaled(third, -third, -third)
+    let middle = shifted(8.0, 8.0, 8.0)
+    if on_wall { return s.piece(layer, ["signs/$wood", "sign"], chain([size, shifted(0.0, -5.0, -7.0), turn, middle]), .Plain, ["sign"]) }
+    s.piece(layer, ["signs/$wood", "sign"], chain([size, turn, middle]), .Plain, [])
+}
+
+fn Studio.pot(mut s: Studio, props: Props) -> Vec<Face> {
+    let place = about('y', heading(props) + PI, point(8.0, 8.0, 8.0), 1.0)
+    let out = s.piece("decorated_pot_base", ["decorated_pot/decorated_pot_base"], place, .Plain, [])
+    out.append_move(s.piece("decorated_pot_sides", ["decorated_pot/decorated_pot_side"], place, .Plain, []))
+    out
+}
+
+fn Studio.statue(mut s: Studio, name: str, props: Props) -> Vec<Face> {
+    let age = without(name.strip_prefix("waxed_") ?? name.clone(), "copper_golem_statue")
+    let layer = match props.get("copper_golem_pose") ?? "standing" {
+        "sitting" => "copper_golem_sitting"
+        "running" => "copper_golem_running"
+        _ => "copper_golem"
+    }
+    let sheets = if age == "" {
+        ["copper_golem/copper_golem", "copper_golem/copper_golem"]
+    } else {
+        ["copper_golem/copper_golem_$age", "copper_golem/${age}_copper_golem"]
+    }
+    let place = chain([scaled(-1.0, -1.0, 1.0), shifted(0.0, 24.0, 0.0), turned('y', heading(props) + PI), shifted(8.0, 0.0, 8.0)])
+    s.piece(layer, sheets, place, .Plain, [])
+}
+
+pub fn Studio.stand(mut s: Studio, id: str, props: Props) -> Vec<Face> {
+    let n = named(id)
+    let name = n.path
+    if n.space != "minecraft" { return [] }
+    if name.ends_with("chest") { return s.chest(name, props) }
+    if name.ends_with("shulker_box") { return s.shulker(name, props) }
+    if name.ends_with("_banner") { return s.banner(name, props) }
+    if name.ends_with("_head") || name.ends_with("_skull") { return s.skull(name, props) }
+    if name.ends_with("_bed") { return s.bed(name, props) }
+    if name.ends_with("sign") { return s.sign(name, props) }
+    if name == "decorated_pot" { return s.pot(props) }
+    if name.ends_with("copper_golem_statue") { return s.statue(name, props) }
+    if name == "conduit" { return s.piece("conduit#shell", ["conduit/base"], shifted(8.0, 8.0, 8.0), .Plain, []) }
+    []
+}

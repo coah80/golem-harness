@@ -1,0 +1,113 @@
+namespace lens
+
+const CORNERS: [u64; 4] = [1, 0, 2, 3]
+
+struct Limb { name: str, at: Point, turn: Point, scale: Point, faces: Vec<Face>, children: Vec<Limb> }
+
+pub struct Bend { pub limb: str, pub turn: Point, pub size: f32 = 1.0, pub drop: f32 = 0.0 }
+
+pub struct Layers { models: Map<str, Limb> }
+
+fn face_in(v: std.json.Value, head: bool) -> Option<Face> {
+    let .Some(corners) = v.get_view("corners") else { return .None }
+    let points: Vec<Point> = []
+    let spots: Vec<Spot> = []
+    for i in CORNERS {
+        let .Some(c) = corners.at_view(i) else { return .None }
+        let n = numbers_in(c)
+        if n.len() < 5 { return .None }
+        points.push(point(n[0], n[1], n[2]))
+        spots.push(Spot { u: n[3], v: n[4] })
+    }
+    .Some(Face {
+        corners: [points[0], points[1], points[2], points[3]]
+        uvs: [spots[0], spots[1], spots[2], spots[3]]
+        normal: point_of(v, "normal", point(0.0, 1.0, 0.0))
+        head
+    })
+}
+
+fn limb_in(name: str, v: std.json.Value, head: bool) -> Limb {
+    let faces: Vec<Face> = []
+    if v.get_view("quads") is .Some(quads) {
+        for i in 0..quads.len() {
+            if quads.at_view(i) is .Some(q) && face_in(q, head) is .Some(face) { faces.push(face) }
+        }
+    }
+    let children: Vec<Limb> = []
+    if v.get_view("children") is .Some(below) && below is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() { children.push(limb_in(keys.get(i), values.get(i), head || keys.get(i) == "head")) }
+    }
+    let zero = point(0.0, 0.0, 0.0)
+    Limb {
+        name: name.clone()
+        at: point_of(v, "at", zero)
+        turn: point_of(v, "turn", zero)
+        scale: point_of(v, "scale", point(1.0, 1.0, 1.0))
+        faces
+        children
+    }
+}
+
+pub fn Layers.read(bytes: [u8]) -> Layers {
+    let models: Map<str, Limb> = []
+    if parse(bytes) is .Some(v) && v is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() { models.insert(full(keys.get(i)), limb_in("", values.get(i), false)) }
+    }
+    Layers { models }
+}
+
+fn Limb.pose(l: Limb, bends: [Bend]) -> Place {
+    let scale = l.scale
+    let turn = l.turn
+    let at = l.at
+    for b in bends {
+        if b.limb != l.name { continue }
+        scale = scale.times(b.size)
+        turn = turn.plus(b.turn)
+        at = at.plus(point(0.0, b.drop, 0.0))
+    }
+    chain([
+        scaled(scale.x, scale.y, scale.z)
+        turned('x', turn.x)
+        turned('y', turn.y)
+        turned('z', turn.z)
+        shifted(at.x, at.y, at.z)
+    ])
+}
+
+fn Limb.flatten(l: Limb, wanted: [str], inside: bool, above: Place, bends: [Bend], mut out: Vec<Face>) {
+    let place = l.pose(bends).then(above)
+    let kept = inside || wanted.is_empty() || listed(wanted, l.name)
+    if kept {
+        for f in l.faces { out.push(f.moved(place)) }
+    }
+    for child in l.children { child.flatten(wanted, kept && l.name != "", place, bends, mut out) }
+}
+
+fn key_of(name: str) -> str { full(if name.contains("#") { name.clone() } else { "$name#main" }) }
+
+pub fn Layers.has(l: Layers, name: str) -> bool { l.models.contains_str(key_of(name)) }
+
+pub fn Layers.first(l: Layers, names: [str]) -> str {
+    for n in names {
+        if n != "" && l.has(n) { return n.clone() }
+    }
+    ""
+}
+
+pub fn Layers.faces(l: Layers, name: str, wanted: [str]) -> Vec<Face> { l.bent(name, wanted, []) }
+
+pub fn Layers.bent(l: Layers, name: str, wanted: [str], bends: [Bend]) -> Vec<Face> {
+    let out: Vec<Face> = []
+    if l.models.get_view_str(key_of(name)) is .Some(limb) { limb.flatten(wanted, false, still(), bends, mut out) }
+    out
+}
+
+pub fn Layers.neck(l: Layers, name: str) -> Option<Point> {
+    let .Some(root) = l.models.get_view_str(key_of(name)) else { return .None }
+    for child in root.children {
+        if child.name == "head" { return .Some(root.pose([]).put(child.at)) }
+    }
+    .None
+}

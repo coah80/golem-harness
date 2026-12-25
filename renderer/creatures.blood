@@ -1,0 +1,573 @@
+namespace lens
+
+const FEET: f32 = 24.016
+const LEATHER: u32 = 0xa06540
+const SKIN_GAP: f32 = 0.04
+const NOBODY: i32 = 6
+const SCALED_IN_LAYERS: u32 = 40
+const ORB: u32 = 0xa0ff20
+const SQUEEZE: f32 = 0.9375
+const TENTACLES: u64 = 9
+const SHOULDER: (f32, f32) = (5.0, 2.0)
+const HIDDEN: [str; 8] = [
+    "marker", "interaction", "area_effect_cloud", "lightning_bolt", "item_display", "block_display", "text_display",
+    "ominous_item_spawner"
+]
+const EXTRAS: [str; 41] = [
+    "baby", "overlay", "eyes", "armor", "outer", "saddle", "collar", "glow", "angry", "tame", "crack", "decor", "layer",
+    "pattern", "wool", "undercoat", "sleep", "shoot", "charg", "invulnerable", "nectar", "sheared", "beam", "heart",
+    "spots", "tendrils", "exploding", "cold", "warm", "inner", "markings", "type", "profession", "tipped", "crackiness",
+    "sheep_fur", "emissive", "blink", "trim", "harness", "body_armor"
+]
+const FURNITURE: [str; 8] = ["banner", "shield", "equipment", "signs", "bed", "chest", "decorated_pot", "trims"]
+const FAVOURITES: [str; 14] = [
+    "temperate", "red_mooshroom", "mooshroom_red", "brown", "creamy", "lucy", "red_blue", "tabby", "red", "normal", "lime",
+    "villager", "tropical_a", "wood"
+]
+const FACES: [str; 9] = ["alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri"]
+
+pub struct Skin { space: str, texture: str, words: Vec<str> }
+
+pub struct Being {
+    pub id: str
+    pub width: f32
+    pub height: f32
+    pub baby: bool
+    pub size: f32
+    pub kind: str
+    pub word: str
+    pub home: str
+    pub job: str
+    pub wool: Option<u32>
+    pub item: str
+    pub block: str
+    pub worn: Vec<str>
+    pub sits: bool
+    pub ridden: bool
+    pub chested: bool
+    pub armed: bool
+    pub footless: bool
+    pub poses: Vec<Bend>
+    pub skin: str
+    pub slim: bool
+    pub cape: str
+    pub uuid: str
+}
+
+pub struct Figure { pub faces: Vec<Face>, pub neck: Option<Point>, pub strange: bool }
+
+fn poses_in(v: std.json.Value) -> Vec<Bend> {
+    let out: Vec<Bend> = []
+    if v.get_view("poses") is .Some(poses) && poses is std.json.Value.Object { keys, values } {
+        for i in 0..keys.len() {
+            let n = numbers_in(values.get(i))
+            if n.len() == 3 { out.push(swung(keys.get(i), n[0], n[1], n[2])) }
+        }
+    }
+    out
+}
+
+pub fn Being.read(v: std.json.Value) -> Being {
+    let variant: std.json.Value = if v.get_view("variant") is .Some(x) { x.to_owned() } else { .Null }
+    Being {
+        id: text_of(v, "id")
+        width: number_of(v, "width", 0.6)
+        height: number_of(v, "height", 0.6)
+        baby: flag_of(v, "baby")
+        size: number_of(v, "size", 1.0)
+        kind: text_of(variant, "key")
+        word: text_of(variant, "word")
+        home: text_of(variant, "home")
+        job: text_of(variant, "job")
+        wool: if v.get_view("wool") is .Some(w) && w.is_number() { .Some(plain_number(w, 0.0).to_u32()) } else { .None }
+        item: text_of(v, "item")
+        block: text_of(v, "block")
+        worn: texts_of(v, "equipment")
+        sits: flag_of(v, "sits")
+        ridden: flag_of(v, "ridden")
+        chested: flag_of(v, "chested")
+        armed: flag_of(v, "armed")
+        footless: flag_of(v, "footless")
+        poses: poses_in(v)
+        skin: text_of(v, "skin")
+        slim: flag_of(v, "slim")
+        cape: text_of(v, "cape")
+        uuid: text_of(v, "uuid")
+    }
+}
+
+fn Being.wears(b: Being, slot: u64) -> str { if slot < b.worn.len() { b.worn[slot].clone() } else { "" } }
+
+pub fn skins_in(packs: Packs) -> Vec<Skin> {
+    let out: Vec<Skin> = []
+    for path in packs.list("/textures/entity/", ".png") {
+        let parts = path.split("/")
+        if parts.len() < 5 || parts[0] != "assets" { continue }
+        let texture = path["assets/${parts[1]}/textures/".len()..path.len() - 4].clone()
+        let words = texture.split("/")
+        if words.any({ w => listed(FURNITURE, w) }) { continue }
+        out.push(Skin { space: parts[1].clone(), texture, words })
+    }
+    out
+}
+
+fn namesake(name: str) -> str {
+    match name {
+        "arrow" => "arrow"
+        "armor_stand" => "armorstand"
+        "elder_guardian" => "guardian_elder"
+        "ender_dragon" => "dragon"
+        "firework_rocket" => "firework"
+        "giant" => "zombie"
+        "leash_knot" => "lead_knot"
+        "magma_cube" => "magmacube"
+        "polar_bear" => "polarbear"
+        "shulker_bullet" => "spark"
+        "skeleton_horse" => "horse_skeleton"
+        "spectral_arrow" => "arrow_spectral"
+        "sulfur_cube" => "sulfur_cube_outer"
+        "trader_llama" => "llama"
+        "tropical_fish" => "tropical_a"
+        "turtle" => "big_sea_turtle"
+        "wither_skull" => "wither"
+        "breeze_wind_charge" => "wind_charge"
+        "zombie_horse" => "horse_zombie"
+        _ => ""
+    }
+}
+
+fn thrown(name: str) -> str {
+    match name {
+        "snowball" | "egg" | "ender_pearl" | "potion" | "splash_potion" | "lingering_potion" | "experience_bottle" => name.clone()
+        "firework_rocket" | "trident" => name.clone()
+        "eye_of_ender" => "ender_eye"
+        "fireball" | "small_fireball" => "fire_charge"
+        "dragon_fireball" => "dragon_breath"
+        _ => ""
+    }
+}
+
+fn layer_alias(name: str) -> str {
+    match name {
+        "camel_husk" => "camel"
+        "zombie_pigman" => "zombie"
+        "mannequin" => "player"
+        "spectral_arrow" => "arrow"
+        "breeze_wind_charge" => "wind_charge"
+        "pufferfish" => "pufferfish_big"
+        "tropical_fish" => "tropical_fish_small"
+        "boat" => "boat/oak"
+        "chest_boat" => "chest_boat/oak"
+        _ => ""
+    }
+}
+
+fn old_size(name: str) -> f32 {
+    match name {
+        "cave_spider" => 0.7
+        "wither" => 2.0
+        "giant" => 6.0
+        "ghast" => 4.5
+        "elder_guardian" => 2.35
+        "wither_skeleton" | "polar_bear" => 1.2
+        "villager" | "wandering_trader" | "witch" | "evoker" | "pillager" | "vindicator" | "player" => 0.9375
+        "cat" => 0.8
+        "horse" => 1.1
+        "mule" => 0.92
+        "donkey" => 0.87
+        "husk" => 1.0625
+        _ => 1.0
+    }
+}
+
+fn likeness(words: Vec<str>, wanted: str, name: str, baby: bool, word: str) -> f32 {
+    let base = words[words.len() - 1].clone()
+    let folder = if words.len() > 1 { words[words.len() - 2].clone() } else { "" }
+    let extra = base.replace(wanted, "").replace("baby", "")
+    if word != "" { extra = extra.replace(word, "") }
+    if mentions(extra, EXTRAS) || baby != base.contains("baby") { return 0.0 }
+    let close: f32 = if base == wanted {
+        100.0
+    } else if folder == name || folder == wanted {
+        60.0
+    } else if base.starts_with("${wanted}_") || base.ends_with("_$wanted") {
+        40.0
+    } else {
+        0.0
+    }
+    if close == 0.0 { return 0.0 }
+    let grown = base.replace("_baby", "")
+    let said: f32 = if word != "" && listed([word.clone(), "${wanted}_$word", "${word}_$wanted"], grown) { 80.0 } else { 0.0 }
+    let liked: f32 = if FAVOURITES.find_index({ f => base.contains(f) }) is .Some(i) { 20.0 - i.to_f32() } else { 0.0 }
+    close + said + liked - base.len().to_f32() / 100.0
+}
+
+fn split_boat(name: str) -> Option<(str, bool)> {
+    if !name.ends_with("boat") && !name.ends_with("raft") { return .None }
+    let bare = without(name, if name.ends_with("boat") { "boat" } else { "raft" })
+    let chest = bare == "chest" || bare.ends_with("_chest")
+    .Some((if chest { without(bare, "chest") } else { bare }, chest))
+}
+
+fn Studio.find_skin(s: Studio, id: str, baby: bool, word: str) -> str {
+    let n = named(id)
+    if n.path == "player" || n.path == "mannequin" { return s.first_picture(["entity/player/wide/steve", "entity/steve"]) }
+    if n.path.ends_with("minecart") { return s.first_picture(["entity/minecart/minecart", "entity/minecart"]) }
+    if split_boat(n.path) is .Some((wood, chest)) {
+        let kind = if wood == "" { "oak" } else { wood }
+        return s.first_picture([if chest { "entity/chest_boat/$kind" } else { "entity/boat/$kind" }])
+    }
+    for wanted in [namesake(n.path), n.path.clone()] {
+        if wanted == "" { continue }
+        let best: f32 = 0.0
+        let found = ""
+        for skin in s.skins {
+            if skin.space != n.space { continue }
+            let points = likeness(skin.words, wanted, n.path, baby, word)
+            if points > best {
+                best = points
+                found = "${skin.space}:${skin.texture}"
+            }
+        }
+        if found != "" { return found }
+    }
+    if baby { s.find_skin(id, false, word) } else { "" }
+}
+
+fn Studio.first_picture(s: Studio, ids: [str]) -> str {
+    for id in ids {
+        if s.packs.has_picture(id) { return id.clone() }
+    }
+    ""
+}
+
+fn inner_text(v: std.json.Value, outer: str, key: str) -> str {
+    if v.get_view(outer) is .Some(x) { text_of(x, key) } else { "" }
+}
+
+fn first_of(words: [str]) -> str {
+    for w in words {
+        if w != "" { return w.clone() }
+    }
+    ""
+}
+
+fn Studio.variant_skin(s: Studio, b: Being) -> (str, str) {
+    if b.kind == "" { return (s.find_skin(b.id, b.baby, b.word), "") }
+    let kind = named(b.kind)
+    let v = s.packs.json("data/${kind.space}/${named(b.id).path}_variant/${kind.path}.json") ?? std.json.Value.Null
+    let young = if b.baby { first_of([text_of(v, "baby_asset_id"), inner_text(v, "baby_assets", "wild")]) } else { "" }
+    let skin = first_of([young, text_of(v, "asset_id"), inner_text(v, "assets", "wild"), text_of(v, "wild_texture")])
+    if skin != "" && s.packs.has_picture(skin) { return (skin, text_of(v, "model")) }
+    (s.find_skin(b.id, b.baby, kind.path), "")
+}
+
+fn Studio.layer_for(s: Studio, b: Being, model: str) -> str {
+    let n = named(b.id)
+    if n.space != "minecraft" { return "" }
+    let boat = ""
+    if split_boat(n.path) is .Some((wood, chest)) && wood != "" { boat = if chest { "chest_boat/$wood" } else { "boat/$wood" } }
+    s.layers.first([
+        if model != "" && b.baby { "${model}_${n.path}_baby" } else { "" }
+        if model != "" { "${model}_${n.path}" } else { "" }
+        if b.baby { "${n.path}_baby" } else { "" }
+        n.path.clone()
+        layer_alias(n.path)
+        boat
+        if n.path.ends_with("minecart") { "minecart" } else { "" }
+    ])
+}
+
+struct Armour { ending: str, slot: u64, sheet: str, old: str, number: u32, parts: Vec<str> }
+
+fn wardrobe() -> Vec<Armour> {
+    [
+        Armour { ending: "helmet", slot: 5, sheet: "humanoid", old: "outer_armor", number: 1, parts: ["head", "hat"] }
+        Armour { ending: "chestplate", slot: 4, sheet: "humanoid", old: "outer_armor", number: 1, parts: ["body", "left_arm", "right_arm"] }
+        Armour { ending: "leggings", slot: 3, sheet: "humanoid_leggings", old: "inner_armor", number: 2, parts: ["body", "left_leg", "right_leg"] }
+        Armour { ending: "boots", slot: 2, sheet: "humanoid", old: "outer_armor", number: 1, parts: ["left_leg", "right_leg"] }
+    ]
+}
+
+struct Coat { texture: str, dyed: bool }
+
+fn Studio.coats_in(s: Studio, stuff: str, kind: str) -> Option<Vec<Coat>> {
+    for folder in ["equipment", "models/equipment"] {
+        let .Some(v) = s.packs.json(asset(folder, stuff, ".json")) else { continue }
+        let out: Vec<Coat> = []
+        if v.get_view("layers") is .Some(layers) && layers.get_view(kind) is .Some(list) {
+            for i in 0..list.len() {
+                let .Some(coat) = list.at_view(i) else { continue }
+                let t = named(text_of(coat, "texture"))
+                let dyed = if coat.get_view("dyeable") is .Some(d) { has(d, "color_when_undyed") } else { false }
+                out.push(Coat { texture: "${t.space}:entity/equipment/$kind/${t.path}", dyed })
+            }
+        }
+        return .Some(out)
+    }
+    .None
+}
+
+fn Studio.coats(s: Studio, worn: str, a: Armour) -> Vec<Coat> {
+    let n = named(worn)
+    let material = without(n.path, a.ending).replace("golden", "gold")
+    let stuff = if material == "turtle" { "turtle_scute" } else { material.clone() }
+    s.coats_in("${n.space}:$stuff", a.sheet) ?? [
+        Coat { texture: "${n.space}:models/armor/${material}_layer_${a.number}", dyed: material == "leather" }
+    ]
+}
+
+fn Studio.coated(mut s: Studio, faces: Vec<Face>, coats: Vec<Coat>) -> Vec<Face> {
+    let out: Vec<Face> = []
+    for coat in coats {
+        if !s.packs.has_picture(coat.texture) { continue }
+        let picture = s.pictures.find(s.packs, coat.texture)
+        out.append_move(s.painted(faces, picture, if coat.dyed { .Fixed(LEATHER) } else { .Plain }, false))
+    }
+    out
+}
+
+fn Studio.armour(mut s: Studio, layer: str, b: Being, bends: [Bend]) -> Vec<Face> {
+    let out: Vec<Face> = []
+    for a in wardrobe() {
+        let worn = b.wears(a.slot)
+        if !worn.ends_with("_${a.ending}") { continue }
+        let own = "$layer#${a.ending}"
+        let faces = if s.layers.has(own) { s.layers.bent(own, [], bends) } else { s.layers.bent("$layer#${a.old}", a.parts, bends) }
+        out.append_move(s.coated(faces, s.coats(worn, a)))
+    }
+    out
+}
+
+struct Tack { slot: u64, usual: str, kind: str, shapes: Vec<str> }
+
+fn stuff_of(worn: str) -> str {
+    let n = named(worn)
+    if n.path == "wolf_armor" { return "${n.space}:armadillo_scute" }
+    "${n.space}:${without(without(n.path, "horse_armor"), "nautilus_armor").replace("golden", "gold")}"
+}
+
+fn Studio.tack(mut s: Studio, layer: str, b: Being, name: str, bends: [Bend]) -> Vec<Face> {
+    let is_horse = name.ends_with("_horse")
+    let herd = if name == "trader_llama" { "llama" } else if is_horse { "horse" } else { name.clone() }
+    let usual = if name != "trader_llama" { "" } else if b.baby { "trader_llama_baby" } else { "trader_llama" }
+    let armour = if is_horse { "undead_horse_armor" } else { "${herd}_armor" }
+    let out: Vec<Face> = []
+    for t in [
+        Tack { slot: 6, usual, kind: "${herd}_body", shapes: ["${layer}_harness", armour, "$layer#decor"] }
+        Tack { slot: 7, usual: "", kind: "${name}_saddle", shapes: ["$layer#saddle", "$name#saddle"] }
+    ] {
+        let worn = first_of([b.wears(t.slot), t.usual.clone()])
+        if worn == "" { continue }
+        let coats = s.coats_in(stuff_of(worn), t.kind) ?? []
+        out.append_move(s.coated(s.layers.bent(s.layers.first(t.shapes), [], bends), coats))
+    }
+    out
+}
+
+fn swung(limb: str, x: f32, y: f32, z: f32) -> Bend { Bend { limb: limb.clone(), turn: point(x, y, z) } }
+
+fn Being.trimmed(b: Being, name: str, bends: Vec<Bend>) -> Vec<Bend> {
+    let out: Vec<str> = []
+    if !b.chested { out.append_move(["right_chest", "left_chest"]) }
+    if !b.ridden { out.append_move(["right_saddle_line", "left_saddle_line", "reins"]) }
+    if name == "armor_stand" && !b.armed { out.append_move(["right_arm", "left_arm"]) }
+    if b.footless { out.push("base_plate") }
+    let gone = out.map { limb => Bend { limb: limb.clone(), turn: point(0.0, 0.0, 0.0), size: 0.0 } }
+    gone.append_move(bends.clone())
+    gone
+}
+
+fn Studio.bends(s: Studio, b: Being, name: str, layer: str) -> Vec<Bend> {
+    let out = b.poses.clone()
+    if b.sits && s.layers.first(["$layer#helmet", "$layer#outer_armor"]) != "" {
+        for (side, way) in [("right", 1.0f32), ("left", -1.0f32)] {
+            out.push(swung("${side}_leg", -1.4137167, way * 0.31415927, way * 0.07853982))
+            out.push(swung("${side}_arm", -0.62831855, 0.0, 0.0))
+        }
+    }
+    if name.ends_with("ghast") {
+        for i in 0..TENTACLES { out.push(swung("tentacle$i", 0.2 * std.f32.sin(i.to_f32()) + 0.4, 0.0, 0.0)) }
+    }
+    if name == "happy_ghast" && b.wears(6) != "" {
+        out.push(Bend { limb: "body", turn: point(0.0, 0.0, 0.0), size: SQUEEZE })
+        if !b.ridden { out.push(Bend { limb: "goggles", turn: point(-QUARTER / 2.0, 0.0, 0.0), drop: -5.0 }) }
+    }
+    out
+}
+
+pub fn Studio.dressed(mut s: Studio, layer: str, wanted: [str], textures: [str], place: Place, tint: Tint) -> Vec<Face> {
+    let texture = s.first_picture(textures)
+    if texture == "" { return [] }
+    let picture = s.pictures.find(s.packs, texture)
+    s.painted(moved(s.layers.faces(layer, wanted), place), picture, tint, false)
+}
+
+fn Studio.crown(mut s: Studio, b: Being) -> Vec<Face> {
+    let worn = b.wears(5)
+    if worn == "" || worn.ends_with("_helmet") { return [] }
+    let look = s.item(worn)
+    if look.flat || look.faces.is_empty() { return [] }
+    let place = chain([shifted(-8.0, -8.0, -8.0), scaled(0.625, -0.625, -0.625), shifted(0.0, -4.0, 0.0)])
+    moved(look.faces, place).map { f => Face { head: true, ..f } }
+}
+
+fn flipped() -> Place { scaled(-1.0, -1.0, 1.0).then(shifted(0.0, FEET, 0.0)) }
+
+fn arm_swing(bends: [Bend], arm: str, side: f32) -> Place {
+    let out = still()
+    for b in bends {
+        if b.limb != arm { continue }
+        out = chain([
+            out
+            flipped()
+            shifted(side * SHOULDER.0, -SHOULDER.1, 0.0)
+            turned('x', b.turn.x)
+            turned('y', b.turn.y)
+            turned('z', b.turn.z)
+            shifted(-side * SHOULDER.0, SHOULDER.1, 0.0)
+            flipped()
+        ])
+    }
+    out
+}
+
+fn Studio.held(mut s: Studio, id: str, side: f32) -> Vec<Face> {
+    if id == "" { return [] }
+    let look = s.item(id)
+    if is_shield(id) { return moved(look.faces, turned('y', side * QUARTER).then(shifted(side * 8.5, 13.0, 0.0))) }
+    let size: f32 = if look.flat { 0.6 } else { 0.35 }
+    let turn = if look.flat { turned('y', QUARTER) } else { still() }
+    moved(look.faces, chain([shifted(-8.0, -8.0, -8.0), scaled(size, size, size), turn, shifted(side * 6.0, 11.0, -5.0)]))
+}
+
+fn Studio.floating(mut s: Studio, id: str, size: f32) -> Vec<Face> {
+    let look = s.item(id)
+    let scale = if look.flat { size } else { size / 2.0 }
+    moved(look.faces, chain([shifted(-8.0, 0.0, -8.0), scaled(scale, scale, scale), shifted(0.0, 2.0, 0.0)]))
+}
+
+fn Studio.crate(mut s: Studio, b: Being, skin: str) -> Vec<Face> {
+    let from = point(-b.width * 8.0, 0.0, -b.width * 8.0)
+    let to = point(b.width * 8.0, b.height * 16.0, b.width * 8.0)
+    let picture = if skin == "" { MISSING } else { s.pictures.find(s.packs, skin) }
+    let sides: Vec<Face> = []
+    for side in 0u8..6 { sides.push(sheet(side, from, to, whole())) }
+    s.painted(sides, picture, .Plain, false)
+}
+
+fn Studio.ball(mut s: Studio, skin: str, share: f32, tint: Tint, glow: bool) -> Vec<Face> {
+    let ball = Face {
+        corners: [point(-3.0, 7.0, 0.0), point(3.0, 7.0, 0.0), point(-3.0, 1.0, 0.0), point(3.0, 1.0, 0.0)]
+        uvs: uv_box(0.0, 0.0, share, share)
+        normal: point(0.0, 1.0, 0.0)
+    }
+    s.painted([ball], if skin == "" { MISSING } else { s.pictures.find(s.packs, skin) }, tint, glow)
+}
+
+fn uuid_hash(uuid: str) -> i32 {
+    let digits = uuid.replace("-", "")
+    let parts: [u32; 4] = [0, 0, 0, 0]
+    for i in 0..std.num.min(digits.len(), 32) { parts[i / 8] = (parts[i / 8] << 4) | hex_digit(digits.byte(i)) }
+    (parts[0] ^ parts[1] ^ parts[2] ^ parts[3]).to_i32()
+}
+
+pub fn Studio.default_face(s: Studio, uuid: str) -> (str, bool) {
+    let hash = if uuid == "" { NOBODY } else { uuid_hash(uuid) }
+    let pick = (((hash % 18) + 18) % 18).to_u64()
+    let slim = pick < 9
+    let modern = "entity/player/${if slim { "slim" } else { "wide" }}/${FACES[pick % 9]}"
+    if s.packs.has_picture(modern) { return (modern, slim) }
+    if (hash & 1) == 1 && s.packs.has_picture("entity/alex") { return ("entity/alex", true) }
+    (s.first_picture(["entity/player/wide/steve", "entity/steve"]), false)
+}
+
+fn thicker(faces: Vec<Face>) -> Vec<Face> {
+    faces.map { f =>
+        let push = f.normal.times(SKIN_GAP)
+        let c = f.corners
+        Face { corners: [c[0].plus(push), c[1].plus(push), c[2].plus(push), c[3].plus(push)], ..f }
+    }
+}
+
+fn Studio.player(mut s: Studio, b: Being, mut layer: str, bends: [Bend]) -> Vec<Face> {
+    let (usual, usually_slim) = s.default_face(b.uuid)
+    let own = s.pictures.placed(b.skin)
+    let slim = if own.is_some() { b.slim } else { usually_slim }
+    if slim && s.layers.has("player_slim") { layer = "player_slim" }
+    let picture = own ?? s.pictures.find(s.packs, usual)
+    let faces = s.painted(s.layers.bent(layer, [], bends), picture, .Plain, false)
+    let winged = b.wears(4).ends_with("elytra")
+    if winged {
+        faces.append_move(s.dressed("elytra", [], ["entity/equipment/wings/elytra", "entity/elytra"], shifted(0.0, 0.0, 2.0), .Plain))
+    } else if s.pictures.placed(b.cape) is .Some(cape) {
+        let hang = about('x', 6.0 * PI / 180.0, point(0.0, 0.0, 2.0), 1.0)
+        faces.append_move(s.painted(moved(s.layers.faces("player#cape", []), hang), cape, .Plain, false))
+    }
+    faces
+}
+
+fn Studio.figure(mut s: Studio, b: Being, name: str, found_layer: str, skin: str) -> Figure {
+    let layer = found_layer.clone()
+    let bends = s.bends(b, name, layer)
+    let trimmed = b.trimmed(name, bends)
+    let faces = if name == "player" || name == "mannequin" {
+        s.player(b, mut layer, bends)
+    } else {
+        s.painted(s.layers.bent(layer, [], trimmed), s.pictures.find(s.packs, skin), .Plain, false)
+    }
+    if name == "sheep" && b.wool is .Some(wool) && (wool & 16) == 0 {
+        let shape = s.layers.first(["$layer#wool", "sheep_fur"])
+        faces.append_move(s.dressed(shape, [], ["entity/sheep/sheep_wool", "entity/sheep/sheep_fur"], still(), .Fixed(dye((wool & 15).to_u64()))))
+    }
+    if listed(["slime", "magma_cube", "sulfur_cube"], name) && s.layers.has("$name#outer") {
+        faces.append_move(s.dressed("$name#outer", [], [skin.clone()], still(), .Plain))
+    }
+    for badge in [if b.home == "" { "" } else { "type/${b.home}" }, if b.job == "" { "" } else { "profession/${b.job}" }] {
+        if badge != "" { faces.append_move(thicker(s.dressed(layer, [], ["entity/$name/$badge"], still(), .Plain))) }
+    }
+    faces.append_move(s.armour(layer, b, bends))
+    faces.append_move(s.tack(layer, b, name, trimmed))
+    faces.append_move(s.crown(b))
+    let riding = split_boat(name).is_some() || name.ends_with("minecart")
+    let place = if riding {
+        chain([scaled(-1.0, -1.0, 1.0), turned('y', QUARTER), shifted(0.0, 6.0, 0.0)])
+    } else if name == "leash_knot" {
+        scaled(-1.0, -1.0, 1.0)
+    } else {
+        flipped()
+    }
+    let grows: f32 = if listed(["slime", "magma_cube", "phantom"], name) { b.size } else { 1.0 }
+    let aged: f32 = if s.packs.format < SCALED_IN_LAYERS { old_size(name) } else { 1.0 }
+    let young: f32 = if b.baby && !layer.contains("baby") { 0.5 } else { 1.0 }
+    let scale = grows * aged * young
+    let grown = scaled(scale, scale, scale)
+    let out = moved(faces, place.then(grown))
+    for (slot, arm, side) in [(0u64, "right_arm", 1.0f32), (1u64, "left_arm", -1.0f32)] {
+        out.append_move(moved(s.held(b.wears(slot), side), arm_swing(bends, arm, side).then(grown)))
+    }
+    let neck: Option<Point> = if s.layers.neck(layer) is .Some(at) { .Some(grown.put(place.put(at))) } else { .None }
+    Figure { faces: out, neck, strange: false }
+}
+
+pub fn Studio.creature(mut s: Studio, b: Being) -> Figure {
+    let n = named(b.id)
+    if n.space == "minecraft" && listed(HIDDEN, n.path) { return standing_still([]) }
+    let (skin, model) = s.variant_skin(b)
+    if n.path == "item" || thrown(n.path) != "" { return standing_still(s.floating(first_of([b.item.clone(), thrown(n.path)]), 0.5)) }
+    if n.path == "falling_block" || n.path == "tnt" {
+        return standing_still(moved(s.block_faces(first_of([b.block.clone(), "tnt"])), shifted(-8.0, 0.0, -8.0)))
+    }
+    if n.path == "experience_orb" { return standing_still(s.ball(skin, 0.25, .Fixed(ORB), true)) }
+    if n.path == "fishing_bobber" {
+        let hook = s.first_picture(["entity/fishing/fishing_hook", "entity/fishing_hook"])
+        return standing_still(s.ball(hook, 1.0, .Plain, false))
+    }
+    let layer = s.layer_for(b, model)
+    if layer != "" && skin != "" { return s.figure(b, n.path, layer, skin) }
+    let carried = s.floating(b.id, 0.5)
+    if !carried.is_empty() { return standing_still(carried) }
+    Figure { faces: s.crate(b, skin), neck: .None, strange: true }
+}
+
+fn standing_still(faces: Vec<Face>) -> Figure { Figure { faces: faces.clone(), neck: .None, strange: false } }
