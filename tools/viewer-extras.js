@@ -3,50 +3,30 @@ const fs = require('fs')
 const path = require('path')
 const { execFileSync } = require('child_process')
 
-const publicDir = path.join(__dirname, '..', 'node_modules', 'prismarine-viewer', 'public')
+const viewerDir = path.join(__dirname, '..', 'node_modules', 'prismarine-viewer')
+const publicDir = path.join(viewerDir, 'public')
 const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
-const TEXTURES = ['item', 'block', 'entity/equipment/humanoid', 'entity/equipment/humanoid_leggings', 'entity/armorstand', 'font']
+const TEXTURES = ['item', 'block', 'entity/equipment/humanoid', 'entity/equipment/humanoid_leggings', 'entity/armorstand', 'entity/chest', 'painting', 'font']
 
 const DRAW_BEAM = 'if("beam"===e.type){const t=new n.Group;for(const[i,r]of[[.2,.9],[.25,.2]]){const o=new n.Mesh(new n.BoxBufferGeometry(2*i,e.height,2*i),new n.MeshBasicMaterial({color:e.color,transparent:!0,opacity:r,depthWrite:r>.5,fog:!1}));o.position.set(e.x,e.y+e.height/2,e.z),t.add(o)}return t}'
 const DRAW_MESH = 'if("mesh"===e.type){const t=new n.Group;for(const i of e.parts){const r=new n.BufferGeometry;r.setAttribute("position",new n.Float32BufferAttribute(i.positions,3)),r.setAttribute("normal",new n.Float32BufferAttribute(i.normals,3)),r.setAttribute("uv",new n.Float32BufferAttribute(i.uvs,2)),r.setIndex(i.indices);const o=new n.MeshLambertMaterial({transparent:!0,alphaTest:.1,color:i.color,side:n.DoubleSide,visible:!1});(new n.TextureLoader).load(i.texture,e=>{e.magFilter=n.NearestFilter,e.minFilter=n.NearestFilter,e.flipY=!1,o.map=e,o.visible=!0,o.needsUpdate=!0}),t.add(new n.Mesh(r,o))}return t}'
 const BOX_GRID = 'if("boxgrid"===e.type)'
 const ENTITY_UPDATE = 'update(e){if(!this.entities[e.id]){const t=function(e,t){if(e.name)try'
-const SHOWN_AS_MESH = 'update(e){if("armor_stand"===e.name||"item_frame"===e.name||"glow_item_frame"===e.name)return;if(!this.entities[e.id]){const t=function(e,t){if(e.name)try'
+const SHOWN_AS_MESH = 'update(e){if("armor_stand"===e.name||"item_frame"===e.name||"glow_item_frame"===e.name||"painting"===e.name)return;if(!this.entities[e.id]){const t=function(e,t){if(e.name)try'
 
 const WOODS = ['planks', 'wood', 'log', 'leaves', 'sapling', 'sign', 'wall_sign', 'hanging_sign', 'wall_hanging_sign', 'pressure_plate', 'trapdoor', 'button', 'stairs', 'slab', 'fence_gate', 'fence', 'door']
 const LOOKALIKES = {
-  iron_chain: 'chain',
-  bush: 'fern',
-  short_dry_grass: 'dead_bush',
-  tall_dry_grass: 'dead_bush',
-  firefly_bush: 'fern',
-  cactus_flower: 'peony',
-  copper_torch: 'torch',
-  copper_wall_torch: 'wall_torch',
   resin_block: 'orange_terracotta',
   resin_bricks: 'orange_terracotta',
   chiseled_resin_bricks: 'orange_terracotta',
   resin_brick_stairs: 'red_sandstone_stairs',
   resin_brick_slab: 'red_sandstone_slab',
   resin_brick_wall: 'red_sandstone_wall',
-  wildflowers: 'pink_petals',
-  leaf_litter: 'pink_petals',
   pale_moss_block: 'moss_block',
   pale_moss_carpet: 'moss_carpet',
-  open_eyeblossom: 'orange_tulip',
-  closed_eyeblossom: 'white_tulip',
-  potted_open_eyeblossom: 'potted_orange_tulip',
-  potted_closed_eyeblossom: 'potted_white_tulip',
   stripped_pale_oak_log: 'stripped_birch_log',
   stripped_pale_oak_wood: 'stripped_birch_wood',
-  potted_pale_oak_sapling: 'potted_birch_sapling',
   ...Object.fromEntries(WOODS.map(part => [`pale_oak_${part}`, `birch_${part}`]))
-}
-const COPPER = { copper_chain: 'chain', copper_lantern: 'lantern', copper_bars: 'iron_bars', copper_chest: 'chest', lightning_rod: 'lightning_rod' }
-for (const [part, stand] of Object.entries(COPPER)) {
-  for (const wax of ['', 'waxed_']) {
-    for (const age of ['', 'exposed_', 'weathered_', 'oxidized_']) LOOKALIKES[wax + age + part] = stand
-  }
 }
 
 async function clientJar (given) {
@@ -59,23 +39,32 @@ async function clientJar (given) {
   return jar
 }
 
-function unpackTextures (jar) {
-  const out = path.join(publicDir, 'textures', 'now')
+function unpack (jar, root, folders, out) {
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
-  const root = 'assets/minecraft/textures/'
-  execFileSync('unzip', ['-q', '-o', jar, ...TEXTURES.map(t => `${root}${t}/*.png`), '-d', out])
+  execFileSync('unzip', ['-q', '-o', jar, ...folders.map(f => `${root}${f}`), '-d', out])
   for (const top of fs.readdirSync(path.join(out, root))) fs.renameSync(path.join(out, root, top), path.join(out, top))
-  fs.rmSync(path.join(out, 'assets'), { recursive: true })
+  fs.rmSync(path.join(out, root.split('/')[0]), { recursive: true })
 }
 
-function addLookalikes () {
+function addBlocks () {
   const file = path.join(publicDir, 'blocksStates', '1.21.11.json')
   const states = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const added = Object.entries(LOOKALIKES).filter(([name, stand]) => !states[name] && states[stand])
-  for (const [name, stand] of added) states[name] = states[stand]
+  const nothing = { variants: { '': { model: { textures: states.white_bed.variants[''].model.textures, elements: [], ao: true } } }, bakedByCamera: true }
+  const { blocksArray } = require('minecraft-data')('1.21.11')
+  const looksEmpty = state => state.variants && Object.values(state.variants).flat().every(v => v.model && !v.model.elements?.length)
+  const hasModel = name => fs.existsSync(path.join(viewerDir, 'now', 'blockstates', `${name}.json`))
+  let baked = 0
+  for (const { name } of blocksArray) {
+    if (LOOKALIKES[name] && states[LOOKALIKES[name]]) states[name] = states[LOOKALIKES[name]]
+    else if (/chest$/.test(name) || (hasModel(name) && (!states[name] || states[name].bakedByCamera || looksEmpty(states[name])))) {
+      if (/^(cave_|void_)?air$|^(barrier|light|structure_void|moving_piston|water|lava|bubble_column)$/.test(name)) continue
+      states[name] = nothing
+      baked++
+    }
+  }
   fs.writeFileSync(file, JSON.stringify(states))
-  return added.length
+  return baked
 }
 
 function patchBundle () {
@@ -112,11 +101,13 @@ function patchServer () {
 
 async function main () {
   const jar = await clientJar(process.argv[2])
-  unpackTextures(jar)
+  unpack(jar, 'assets/minecraft/textures/', TEXTURES.map(t => `${t}/*.png`), path.join(publicDir, 'textures', 'now'))
+  unpack(jar, 'assets/minecraft/', ['blockstates/*.json', 'models/block/*.json'], path.join(viewerDir, 'now'))
+  const baked = addBlocks()
   if (!process.argv[2]) fs.rmSync(jar)
   patchBundle()
   patchServer()
-  console.log(`viewer extras in: new textures, armour stands, item frames, signs, beacon beams, ${addLookalikes()} block lookalikes`)
+  console.log(`viewer extras in: new textures, armour stands, item frames, paintings, beacon beams, ${baked} more blocks`)
 }
 
 main().catch(e => { console.error(e.message); process.exit(1) })

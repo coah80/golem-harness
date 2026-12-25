@@ -47,7 +47,7 @@ const bot = mineflayer.createBot({
   // reset heartbeat cursor.
 })
 
-const exhibits = require('./exhibits')(bot)
+const exhibits = require('./camera/exhibits')(bot)
 
 // ---- connection hardening (cannibalized from Mindcraft's mcdata.js): cheap plumbing that keeps a
 // long-running bot alive on real servers. (a) throttle position/look packets to <=1 per 50ms so
