@@ -4257,6 +4257,16 @@ async function crouchedOver (ref, place) {
 const SIDES = {
   N: new Vec3(0, 0, -1), S: new Vec3(0, 0, 1), E: new Vec3(1, 0, 0), W: new Vec3(-1, 0, 0), U: new Vec3(0, 1, 0), D: new Vec3(0, -1, 0)
 }
+async function faceTo (side) {
+  const steady = () => Math.cos(bot.entity.yaw - Math.atan2(-side.x, -side.z)) > 0.99
+  for (let i = 0; i < 6; i++) {
+    await bot.lookAt(bot.entity.position.offset(side.x * 16, 1.6, side.z * 16), true)
+    await bot.waitForTicks(2)
+    if (steady()) return true
+    console.log(`[lay] something turned my head to ${bot.entity.yaw.toFixed(2)}`)
+  }
+  return false
+}
 async function layBlock ({ name, x, y, z, against, face, half, stay }) {
   const it = bot.inventory.items().find(i => i.name === name)
   if (!it) throw new Error(`no ${name} in inventory`)
@@ -4276,10 +4286,8 @@ async function layBlock ({ name, x, y, z, against, face, half, stay }) {
     await bot.lookAt(cell.offset(0.5, 0.5, 0.5), true)
     return crouchedOver(ref, () => bot.placeBlock(ref, faceVec))
   }
-  const compass = /^[NSEW]$/.test(faceDir) && SIDES[faceDir].scaled(16)
-  if (!compass) throw new Error('face must be N, S, E or W')
-  await bot.lookAt(new Vec3(x + 0.5 + compass.x, bot.entity.position.y + 1.6, z + 0.5 + compass.z), true)
-  await bot.waitForTicks(2)
+  if (!/^[NSEW]$/.test(faceDir)) throw new Error('face must be N, S, E or W')
+  if (!await faceTo(SIDES[faceDir])) throw new Error(`could not keep looking ${faceDir}`)
   stampOwnEdit({ x, y, z })
   return crouchedOver(ref, () => bot._placeBlockWithOptions(ref, faceVec, { swingArm: 'right', forceLook: 'ignore', half: half || 'bottom' }))
 }
@@ -4326,7 +4334,12 @@ app.get('/lay', (req, res) => {
     const cells = plan.map(([x, y, z, name, how = {}]) => ({ at: new Vec3(x, y, z), name, how, fails: 0 }))
     const { id } = jobs.start(`lay ${req.query.plan}`, async (job) => {
       const empty = b => !b || /(^|_)air$/.test(b.name)
-      const done = c => { const b = bot.blockAt(c.at); return c.name === 'air' ? empty(b) : !!b && b.name === c.name }
+      const turned = (c, b) => /_stairs$/.test(c.name) && !!c.how.face && b.getProperties().facing[0].toUpperCase() !== c.how.face
+      const done = c => {
+        const b = bot.blockAt(c.at)
+        if (c.name === 'air') return empty(b)
+        return !!b && (b.name === c.name ? !turned(c, b) : !!c.how.keep && b.boundingBox === 'block')
+      }
       const eye = () => bot.entity.position.offset(0, 1.62, 0)
       const away = c => eye().distanceTo(c.at.offset(0.5, 0.5, 0.5))
       const inMe = c => { const me = bot.entity.position; return Math.abs(c.at.x + 0.5 - me.x) < 0.8 && Math.abs(c.at.z + 0.5 - me.z) < 0.8 && c.at.y > me.y - 1.1 && c.at.y < me.y + 1.9 }
