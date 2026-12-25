@@ -1,0 +1,46 @@
+namespace lens
+
+const TICK: f32 = 50_000_000.0
+const TICKS_APART: f32 = 2.0
+const PAUSE_AFTER: f32 = 3.0
+const STOPPED_AFTER: f32 = 6.0
+const CADENCE: f32 = 0.6662
+const EAGER: f32 = 0.6
+const STANDING: f32 = 0.0001
+pub const NODDING: u8 = 1
+pub const JOINTS: [(str, f32); 9] = [
+    ("head", 0.0), ("right_hind_leg", 1.4), ("left_hind_leg", -1.4), ("right_front_leg", -1.4), ("left_front_leg", 1.4),
+    ("right_leg", 1.4), ("left_leg", -1.4), ("right_arm", -1.0), ("left_arm", 1.0)
+]
+
+@derive(Copy)
+pub struct Stride { phase: f32, pace: f32, since: u64 }
+
+pub fn joint_of(limb: str) -> u8 {
+    for i in 0..JOINTS.len() {
+        if JOINTS[i].0 == limb { return (i + 1).to_u8() }
+    }
+    0
+}
+
+pub fn Stride.standing() -> Stride { Stride { phase: 0.0, pace: 0.0, since: 0 } }
+
+fn Stride.waited(s: Stride, clock: u64) -> f32 { (clock - s.since).to_f32() / TICK }
+
+pub fn Stride.stepping(s: Stride, moved: f64, clock: u64) -> Stride {
+    let far = moved.to_f32()
+    if far < STANDING { return s }
+    let waited = s.waited(clock)
+    let resting = waited > STOPPED_AFTER
+    let ticks = if resting { TICKS_APART } else { std.f32.max(waited, 1.0) }
+    let wanted = std.f32.min(far / ticks * 4.0, 1.0)
+    let before: f32 = if resting { 0.0 } else { s.pace }
+    let pace = before + (wanted - before) * EAGER
+    Stride { phase: s.phase + pace * ticks, pace, since: clock }
+}
+
+pub fn Stride.swing(s: Stride, clock: u64) -> f32 {
+    let waited = s.waited(clock)
+    let left = std.f32.clamp((STOPPED_AFTER - waited) / (STOPPED_AFTER - PAUSE_AFTER), 0.0, 1.0)
+    std.f32.cos((s.phase + s.pace * std.f32.min(waited, PAUSE_AFTER)) * CADENCE) * s.pace * left
+}

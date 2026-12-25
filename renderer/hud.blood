@@ -60,11 +60,11 @@ fn flat_tris(corners: [Corner; 4], picture: u32, color: u32, w: f32, h: f32) -> 
 }
 
 fn Easel.stamp(mut e: Easel, above: bool, s: Sprite, x: f32, y: f32, w: f32, h: f32, color: u32) {
-    let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, 1.0); 4]
+    let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, WHOLE); 4]
     for i in 0u64..4 {
         let right = x + (if i % 2 == 1 { w } else { 0.0 })
         let down = y + (if i > 1 { h } else { 0.0 })
-        corners[i] = Corner.new(right * e.scale, down * e.scale, 1.0, s.uvs[i].u, s.uvs[i].v, 1.0)
+        corners[i] = Corner.new(right * e.scale, down * e.scale, 1.0, s.uvs[i].u, s.uvs[i].v, WHOLE)
     }
     for t in flat_tris(corners, s.picture, color, e.w, e.h) {
         if above { e.over.put(t, true, 0.0) } else { e.under.put(t, true, 0.0) }
@@ -107,8 +107,8 @@ fn Studio.icon(mut s: Studio, mut e: Easel, id: str, x: f32, y: f32) {
     let upright = shifted(-8.0, -8.0, -8.0)
     let place = if look.flat { upright } else { look.gui ?? upright }
     for f in look.faces {
-        let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, 1.0); 4]
-        let light: f32 = if f.shade && !f.glow { shading(f.normal) } else { 1.0 }
+        let corners: [Corner; 4] = [Corner.new(0.0, 0.0, 1.0, 0.0, 0.0, WHOLE); 4]
+        let light = WHOLE.times(if f.shade && !f.glow { shading(f.normal) } else { 1.0 })
         for i in 0u64..4 {
             let p = place.put(f.corners[i])
             corners[i] = Corner.new((x + 8.0 + p.x) * e.scale, (y + 8.0 - p.y) * e.scale, 1.0 + p.z * DEEP, f.uvs[i].u, f.uvs[i].v, light)

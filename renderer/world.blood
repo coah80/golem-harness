@@ -4,6 +4,7 @@ pub const SIDE: i32 = 16
 pub const VOLUME: u64 = 4096
 const QUARTS: i32 = 4
 const MOST_LOOKS: u64 = 65_535
+pub const OPEN_SKY: u8 = 0xf0
 
 pub struct Block {
     pub name: u32
@@ -15,9 +16,11 @@ pub struct Block {
     pub empty: bool
     pub occludes: bool
     pub leafy: bool
+    pub glow: u8
+    pub murk: u8
 }
 
-pub struct Column { pub min_y: i32, pub sections: Vec<Vec<u16>>, pub biomes: Vec<u16> }
+pub struct Column { pub min_y: i32, pub sections: Vec<Vec<u16>>, pub lights: Vec<Vec<u8>>, pub biomes: Vec<u16> }
 
 @derive(Copy, Eq)
 pub struct Spotted { pub x: i32, pub y: i32, pub z: i32 }
@@ -51,7 +54,19 @@ pub fn cell_key(x: i32, y: i32, z: i32) -> u64 {
 }
 
 pub fn World.new(palette: Palette) -> World {
-    let air = Block { name: 0, choices: [], weights: 0, covers: 0, sheets: 0, fluid: .None, empty: true, occludes: false, leafy: false }
+    let air = Block {
+        name: 0
+        choices: []
+        weights: 0
+        covers: 0
+        sheets: 0
+        fluid: .None
+        empty: true
+        occludes: false
+        leafy: false
+        glow: 0
+        murk: 0
+    }
     World {
         columns: []
         blocks: [air]
@@ -96,6 +111,8 @@ fn World.block_from(mut w: World, mut s: Studio, v: std.json.Value) -> Block {
         weights
         covers: baked.covers
         sheets: baked.sheets
+        glow: glow_of(id, props)
+        murk: murk_of(id, baked.covers == 63, fluid.is_some() || id.contains("leaves"))
         fluid
         empty: !drawn && fluid.is_none()
         occludes: baked.covers == 63
@@ -133,22 +150,73 @@ fn Column.biome(c: Column, x: i32, y: i32, z: i32) -> u16 {
     c.biomes[(row * 16 + ((z & 15) >> 2) * QUARTS + ((x & 15) >> 2)).to_u64()]
 }
 
+@inline
+fn spot_in(up: i32, x: i32, z: i32) -> u64 { (((up & 15) << 8) | ((z & 15) << 4) | (x & 15)).to_u64() }
+
+@inline
+pub fn brighter(a: u8, b: u8) -> u8 { std.num.max(a & 15, b & 15) | std.num.max(a & 0xf0, b & 0xf0) }
+
+fn Column.light(c: Column, x: i32, y: i32, z: i32) -> u8 {
+    let up = y - c.min_y
+    if up < 0 { return 0 }
+    let section = (up >> 4).to_u64()
+    if section >= c.lights.len() { return OPEN_SKY }
+    if c.lights[section].len() == 1 { c.lights[section][0] } else { c.lights[section][spot_in(up, x, z)] }
+}
+
+pub fn World.light(w: World, x: i32, y: i32, z: i32) -> u8 {
+    let .Some(column) = w.columns.get_view(column_key(x >> 4, z >> 4)) else { return OPEN_SKY }
+    column.light(x, y, z)
+}
+
+pub fn World.light_beside(w: World, x: i32, y: i32, z: i32) -> u8 {
+    let out: u8 = 0
+    for (dx, dy, dz) in [(1i32, 0i32, 0i32), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)] {
+        out = brighter(out, w.light(x + dx, y + dy, z + dz))
+    }
+    out
+}
+
 pub fn World.has_section(w: World, x: i32, y: i32, z: i32) -> bool {
     let .Some(column) = w.columns.get_view(column_key(x, z)) else { return false }
     y >= 0 && y.to_u64() < column.sections.len() && !column.sections[y.to_u64()].is_empty()
 }
 
-pub fn World.set(mut w: World, x: i32, y: i32, z: i32, state: u32) -> bool {
+pub fn World.local_at(w: World, at: Spotted) -> u16 {
+    let .Some(column) = w.columns.get_view(column_key(at.x >> 4, at.z >> 4)) else { return 0 }
+    let up = at.y - column.min_y
+    if up < 0 { return 0 }
+    let section = (up >> 4).to_u64()
+    if section >= column.sections.len() || column.sections[section].is_empty() { return 0 }
+    column.sections[section][spot_in(up, at.x, at.z)]
+}
+
+pub fn World.set(mut w: World, at: Spotted, state: u32) -> bool {
     let local = w.local(state)
-    let key = column_key(x >> 4, z >> 4)
-    let .Some(at) = (try { Option<u64>.Some(w.columns.index_of(key)?) } catch { std.NotFound => .None }) else { return false }
+    let .Some(place) = w.columns.index_of_opt(column_key(at.x >> 4, at.z >> 4)) else { return false }
     let changed = false
-    w.columns.with_value_mut(at) { mut column =>
-        let up = y - column.min_y
-        if up >= 0 && (up >> 4).to_u64() < column.sections.len() {
-            let section = (up >> 4).to_u64()
+    w.columns.with_value_mut(place) { mut column =>
+        let up = std.num.max(at.y - column.min_y, 0)
+        let section = (up >> 4).to_u64()
+        if at.y >= column.min_y && section < column.sections.len() {
             if column.sections[section].is_empty() { column.sections[section] = Vec.filled(VOLUME, 0) }
-            column.sections[section][(((up & 15) << 8) | ((z & 15) << 4) | (x & 15)).to_u64()] = local
+            column.sections[section][spot_in(up, at.x, at.z)] = local
+            changed = true
+        }
+    }
+    changed
+}
+
+pub fn World.set_light(mut w: World, at: Spotted, light: u8) -> bool {
+    let .Some(place) = w.columns.index_of_opt(column_key(at.x >> 4, at.z >> 4)) else { return false }
+    let changed = false
+    w.columns.with_value_mut(place) { mut column =>
+        let up = std.num.max(at.y - column.min_y, 0)
+        let section = (up >> 4).to_u64()
+        if at.y >= column.min_y && section < column.lights.len() {
+            let even = column.lights[section][0]
+            if column.lights[section].len() == 1 { column.lights[section] = Vec.filled(VOLUME, even) }
+            column.lights[section][spot_in(up, at.x, at.z)] = light
             changed = true
         }
     }

@@ -8,7 +8,7 @@ pub struct Bend { pub limb: str, pub turn: Point, pub size: f32 = 1.0, pub drop:
 
 pub struct Layers { models: Map<str, Limb> }
 
-fn face_in(v: std.json.Value, head: bool) -> Option<Face> {
+fn face_in(v: std.json.Value, joint: u8) -> Option<Face> {
     let .Some(corners) = v.get_view("corners") else { return .None }
     let points: Vec<Point> = []
     let spots: Vec<Spot> = []
@@ -23,20 +23,23 @@ fn face_in(v: std.json.Value, head: bool) -> Option<Face> {
         corners: [points[0], points[1], points[2], points[3]]
         uvs: [spots[0], spots[1], spots[2], spots[3]]
         normal: point_of(v, "normal", point(0.0, 1.0, 0.0))
-        head
+        joint
     })
 }
 
-fn limb_in(name: str, v: std.json.Value, head: bool) -> Limb {
+fn limb_in(name: str, v: std.json.Value, joint: u8) -> Limb {
     let faces: Vec<Face> = []
     if v.get_view("quads") is .Some(quads) {
         for i in 0..quads.len() {
-            if quads.at_view(i) is .Some(q) && face_in(q, head) is .Some(face) { faces.push(face) }
+            if quads.at_view(i) is .Some(q) && face_in(q, joint) is .Some(face) { faces.push(face) }
         }
     }
     let children: Vec<Limb> = []
     if v.get_view("children") is .Some(below) && below is std.json.Value.Object { keys, values } {
-        for i in 0..keys.len() { children.push(limb_in(keys.get(i), values.get(i), head || keys.get(i) == "head")) }
+        for i in 0..keys.len() {
+            let inner = if joint == 0 { joint_of(keys.get(i)) } else { joint }
+            children.push(limb_in(keys.get(i), values.get(i), inner))
+        }
     }
     let zero = point(0.0, 0.0, 0.0)
     Limb {
@@ -52,7 +55,7 @@ fn limb_in(name: str, v: std.json.Value, head: bool) -> Limb {
 pub fn Layers.read(bytes: [u8]) -> Layers {
     let models: Map<str, Limb> = []
     if parse(bytes) is .Some(v) && v is std.json.Value.Object { keys, values } {
-        for i in 0..keys.len() { models.insert(full(keys.get(i)), limb_in("", values.get(i), false)) }
+        for i in 0..keys.len() { models.insert(full(keys.get(i)), limb_in("", values.get(i), 0)) }
     }
     Layers { models }
 }
@@ -104,10 +107,16 @@ pub fn Layers.bent(l: Layers, name: str, wanted: [str], bends: [Bend]) -> Vec<Fa
     out
 }
 
-pub fn Layers.neck(l: Layers, name: str) -> Option<Point> {
-    let .Some(root) = l.models.get_view_str(key_of(name)) else { return .None }
-    for child in root.children {
-        if child.name == "head" { return .Some(root.pose([]).put(child.at)) }
+fn Limb.pivots(l: Limb, above: Place, mut out: Vec<Option<Point>>) {
+    let place = l.pose([]).then(above)
+    for child in l.children {
+        let joint = joint_of(child.name)
+        if joint > 0 { out[joint.to_u64()] = .Some(place.put(child.at)) } else { child.pivots(place, mut out) }
     }
-    .None
+}
+
+pub fn Layers.pivots(l: Layers, name: str, place: Place) -> Vec<Option<Point>> {
+    let out: Vec<Option<Point>> = Vec.filled(JOINTS.len() + 1, .None)
+    if l.models.get_view_str(key_of(name)) is .Some(root) { root.pivots(place, mut out) }
+    out
 }

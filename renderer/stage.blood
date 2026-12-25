@@ -16,16 +16,18 @@ const LINKS: u64 = 24
 const ROPE: f32 = 0.025
 const ROPE_LIGHT: u32 = 0x80664d
 const ROPE_DARK: u32 = 0x594736
-const DAY: u32 = 0x78a7ff
-const EMBER: u32 = 0x330808
-const VOID: u32 = 0x0b0a14
+const HAZE_FROM: f32 = 0.7
+const EMBER_HAZE: (f32, f32) = (10.0, 96.0)
+const EYE_SHARE: f32 = 0.85
 const TAU: f32 = 6.28318530
+
+pub struct Swung { mesh: Mesh, pivot: Point, joint: u8 }
 
 pub struct Thing {
     key: str
     body: Mesh
-    head: Mesh
-    neck: Point
+    limbs: Vec<Swung>
+    stride: Stride
     tag: Mesh
     wide: f32
     tall: f32
@@ -57,6 +59,9 @@ pub struct Stage {
     pub arriving: bool
     range: i32
     dimension: str
+    hour: Hour
+    heavens: Heavens
+    pub clock: u64
 }
 
 @derive(Copy)
@@ -70,6 +75,7 @@ pub fn Stage.open(v: std.json.Value) -> Stage needs { std.sys.Fs } fails { std.s
     studio.pictures.put(ROPE_CLOTH, 1, 1, [0xffffffff])
     studio.ready_hud()
     let world = World.new(studio.palette)
+    let heavens = Heavens.open(studio.packs)
     Stage {
         studio: move studio
         world: move world
@@ -87,10 +93,13 @@ pub fn Stage.open(v: std.json.Value) -> Stage needs { std.sys.Fs } fails { std.s
         arriving: false
         range: whole_of(v, "range", 8).to_i32()
         dimension: "overworld"
+        hour: Hour.noon()
+        heavens
+        clock: 0
     }
 }
 
-fn f64_of(v: std.json.Value, key: str, otherwise: f64) -> f64 {
+pub fn f64_of(v: std.json.Value, key: str, otherwise: f64) -> f64 {
     let .Some(n) = v.get_view(key) else { return otherwise }
     n.as_f64() ?? otherwise
 }
@@ -106,6 +115,12 @@ fn Bearing.taking(b: Bearing, v: std.json.Value) -> Bearing {
         head: number_of(v, "headYaw", yaw)
         pitch: number_of(v, "pitch", b.pitch)
     }
+}
+
+fn Bearing.across_to(b: Bearing, to: Bearing) -> f64 {
+    let x = to.x - b.x
+    let z = to.z - b.z
+    (x * x + z * z).sqrt()
 }
 
 fn turned_to(from: f32, to: f32, share: f32) -> f32 {
@@ -164,6 +179,8 @@ pub fn Stage.look(mut s: Stage, v: std.json.Value) {
 
 pub fn Stage.scene(mut s: Stage, v: std.json.Value) { s.dimension = named(text_of(v, "world")).path }
 
+pub fn Stage.hour(mut s: Stage, v: std.json.Value) { s.hour = Hour.read(v) }
+
 pub fn Stage.expect(mut s: Stage, more: bool) {
     s.arriving = more
     s.changed = true
@@ -202,11 +219,57 @@ fn number_at(bytes: Vec<u8>, at: u64, wide: u64) -> u32 {
     out
 }
 
+fn lights_in(v: std.json.Value, body: Vec<u8>, mut from: u64) -> Vec<Vec<u8>> {
+    let levels = numbers_of(v, "lights")
+    let count = levels.len() / 2
+    let out: Vec<Vec<u8>> = []
+    for i in 0..count {
+        let even = levels[i] >= 0.0 && levels[i + count] >= 0.0
+        out.push(Vec.filled(if even { 1u64 } else { VOLUME }, 0))
+    }
+    for i in 0..levels.len() {
+        let shift: u8 = if i < count { 0 } else { 4 }
+        let into = i % count
+        if levels[i] < 0.0 && from + VOLUME / 2 <= body.len() {
+            for at in 0..VOLUME { out[into][at] |= (body[from + at / 2] >> ((at & 1) * 4).to_u8() & 15) << shift }
+            from += VOLUME / 2
+        } else {
+            let level = (levels[i].to_u32() & 15).to_u8() << shift
+            for at in 0..out[into].len() { out[into][at] |= level }
+        }
+    }
+    out
+}
+
+pub fn Stage.relight(mut s: Stage, v: std.json.Value, body: Vec<u8>) {
+    let x = whole_of(v, "x", 0).to_i32()
+    let z = whole_of(v, "z", 0).to_i32()
+    let .Some(at) = s.world.columns.index_of_opt(column_key(x, z)) else { return }
+    let from: u64 = 0
+    let fresh = lights_in(v, body, mut from)
+    let changed: Vec<i32> = []
+    s.world.columns.with_value_mut(at) { mut column =>
+        for y in 0..std.num.min(column.lights.len(), fresh.len()) {
+            if column.lights[y] == fresh[y] { continue }
+            column.lights[y] = fresh[y].clone()
+            changed.push(y.to_i32())
+        }
+    }
+    for y in changed {
+        for dx in -1i32..2 {
+            for dz in -1i32..2 {
+                for dy in -1i32..2 { s.touch(x + dx, y + dy, z + dz) }
+            }
+        }
+    }
+}
+
 pub fn Stage.column(mut s: Stage, v: std.json.Value, body: Vec<u8>) {
     let x = whole_of(v, "x", 0).to_i32()
     let z = whole_of(v, "z", 0).to_i32()
     let sections: Vec<Vec<u16>> = []
     let from: u64 = 0
+    let lights = lights_in(v, body, mut from)
     for size in numbers_of(v, "sections") {
         let wide = size.to_u64()
         let cells: Vec<u16> = []
@@ -231,7 +294,7 @@ pub fn Stage.column(mut s: Stage, v: std.json.Value, body: Vec<u8>) {
         from += 2
     }
     let count = sections.len().to_i32()
-    s.world.columns.insert(column_key(x, z), Column { min_y: whole_of(v, "minY", 0).to_i32(), sections, biomes })
+    s.world.columns.insert(column_key(x, z), Column { min_y: whole_of(v, "minY", 0).to_i32(), sections, lights, biomes })
     s.changed = true
     for y in 0..count {
         let _ = s.ways.remove(section_key(x, y, z))
@@ -255,26 +318,51 @@ pub fn Stage.forget(mut s: Stage, x: i32, z: i32) {
 
 fn edge(n: i32) -> (i32, i32) { (if n == 0 { -1 } else { 0 }, if n == 15 { 2 } else { 1 }) }
 
-fn Stage.touch_around(mut s: Stage, x: i32, y: i32, z: i32) {
-    let .Some(column) = s.world.columns.get_view(column_key(x >> 4, z >> 4)) else { return }
-    let up = y - column.min_y
-    let xs = edge(x & 15)
+fn Stage.touch_near(mut s: Stage, at: Spotted) {
+    let .Some(column) = s.world.columns.get_view(column_key(at.x >> 4, at.z >> 4)) else { return }
+    let up = at.y - column.min_y
+    let xs = edge(at.x & 15)
     let ys = edge(up & 15)
-    let zs = edge(z & 15)
+    let zs = edge(at.z & 15)
     for dx in xs.0..xs.1 {
         for dy in ys.0..ys.1 {
-            for dz in zs.0..zs.1 { s.touch((x >> 4) + dx, (up >> 4) + dy, (z >> 4) + dz) }
+            for dz in zs.0..zs.1 { s.touch((at.x >> 4) + dx, (up >> 4) + dy, (at.z >> 4) + dz) }
         }
     }
-    let _ = s.ways.remove(section_key(x >> 4, up >> 4, z >> 4))
+}
+
+fn Stage.touch_around(mut s: Stage, at: Spotted) {
+    let .Some(column) = s.world.columns.get_view(column_key(at.x >> 4, at.z >> 4)) else { return }
+    let _ = s.ways.remove(section_key(at.x >> 4, (at.y - column.min_y) >> 4, at.z >> 4))
+    s.touch_near(at)
     s.changed = true
 }
 
+fn spot_of(v: std.json.Value) -> Spotted {
+    Spotted { x: whole_of(v, "x", 0).to_i32(), y: whole_of(v, "y", 0).to_i32(), z: whole_of(v, "z", 0).to_i32() }
+}
+
 pub fn Stage.block(mut s: Stage, v: std.json.Value) {
-    let x = whole_of(v, "x", 0).to_i32()
-    let y = whole_of(v, "y", 0).to_i32()
-    let z = whole_of(v, "z", 0).to_i32()
-    if s.world.set(x, y, z, whole_of(v, "state", 0).to_u32()) { s.touch_around(x, y, z) }
+    let at = spot_of(v)
+    let before = s.world.local_at(at)
+    if !s.world.set(at, whole_of(v, "state", 0).to_u32()) { return }
+    s.touch_around(at)
+    if s.world.lets_same_light(before, s.world.local_at(at)) { return }
+    s.reflow(at)
+}
+
+fn Stage.reflow(mut s: Stage, at: Spotted) {
+    let seen: Vec<Spotted> = []
+    s.world.reflow(at, false, mut seen)
+    if has_sky(s.dimension) { s.world.reflow(at, true, mut seen) }
+    for one in seen { s.touch_near(one) }
+}
+
+pub fn Stage.relight_around(mut s: Stage, v: std.json.Value) {
+    let .Some(places) = v.get_view("places") else { return }
+    for i in 0..places.len() {
+        if places.at_view(i) is .Some(one) { s.reflow(spot_of(one)) }
+    }
 }
 
 fn Stage.place_of(s: Stage, key: str) -> Option<u64> {
@@ -289,7 +377,7 @@ fn Stage.drop_thing(mut s: Stage, key: str) {
     let old = try { s.things.swap_remove(at)? } catch { std.NotFound => return }
     if old.bare is .Some(cell) {
         let _ = s.world.bare.remove(cell_key(cell.x, cell.y, cell.z))
-        s.touch_around(cell.x, cell.y, cell.z)
+        s.touch_around(cell)
     }
 }
 
@@ -300,12 +388,15 @@ pub fn Stage.show(mut s: Stage, v: std.json.Value) {
         let .Some(one) = list.at_view(i) else { continue }
         let made = if has(one, "kind") { s.exhibited(one) } else { s.creature_from(one) }
         if s.place_of(made.key) is .Some(at) {
-            if !has(one, "kind") { made.now = s.things[at].now }
+            if !has(one, "kind") {
+                made.now = s.things[at].now
+                made.stride = s.things[at].stride
+            }
             s.drop_thing(made.key)
         }
         if made.bare is .Some(cell) {
             s.world.bare.insert(cell_key(cell.x, cell.y, cell.z), true)
-            s.touch_around(cell.x, cell.y, cell.z)
+            s.touch_around(cell)
         }
         s.things.push(made)
     }
@@ -324,8 +415,8 @@ fn Stage.exhibited(mut s: Stage, v: std.json.Value) -> Thing {
     Thing {
         key: text_of(v, "key")
         body: mesh_of(faces, s.shades_at(aim), 1.0, grain)
-        head: Mesh.new(grain)
-        neck: point(0.0, 0.0, 0.0)
+        limbs: []
+        stride: Stride.standing()
         tag: Mesh.new(grain)
         wide: 0.0
         tall: 0.0
@@ -343,18 +434,24 @@ fn Stage.creature_from(mut s: Stage, v: std.json.Value) -> Thing {
     let figure = s.studio.creature(being)
     let aim = nowhere().taking(v)
     let shades = s.shades_at(aim)
-    let trunk: Vec<Face> = []
-    let skull: Vec<Face> = []
-    let neck = figure.neck ?? point(0.0, 0.0, 0.0)
-    for f in figure.faces {
-        if f.head && figure.neck.is_some() { skull.push(f.moved(shifted(-neck.x, -neck.y, -neck.z))) } else { trunk.push(f) }
+    let limbs: Vec<Swung> = []
+    for joint in 1..figure.pivots.len() {
+        let .Some(pivot) = figure.pivots[joint] else { continue }
+        let own: Vec<Face> = []
+        for f in figure.faces {
+            if f.joint.to_u64() == joint { own.push(f.moved(shifted(-pivot.x, -pivot.y, -pivot.z))) }
+        }
+        if own.is_empty() { continue }
+        let mesh = mesh_of(own, shades, 1.0 / 16.0, FINE_GRAIN)
+        limbs.push(Swung { mesh, pivot: pivot.times(1.0 / 16.0), joint: joint.to_u8() })
     }
+    let trunk = figure.faces.filter { f => figure.pivots.is_empty() || figure.pivots[f.joint.to_u64()].is_none() }
     let label = text_of(v, "label")
     Thing {
         key: text_of(v, "key")
         body: mesh_of(trunk, shades, 1.0 / 16.0, FINE_GRAIN)
-        head: mesh_of(skull, shades, 1.0 / 16.0, FINE_GRAIN)
-        neck: neck.times(1.0 / 16.0)
+        limbs
+        stride: Stride.standing()
         tag: s.tag_of(if label == "" && figure.strange { named(being.id).path } else { label })
         wide: being.width
         tall: being.height
@@ -388,7 +485,11 @@ pub fn Stage.move_all(mut s: Stage, v: std.json.Value) {
     let .Some(list) = v.get_view("moves") else { return }
     for i in 0..list.len() {
         let .Some(one) = list.at_view(i) else { continue }
-        if s.place_of(text_of(one, "key")) is .Some(at) { s.things[at].aim = s.things[at].aim.taking(one) }
+        let .Some(at) = s.place_of(text_of(one, "key")) else { continue }
+        let before = s.things[at].aim
+        let aim = before.taking(one)
+        s.things[at].stride = s.things[at].stride.stepping(before.across_to(aim), s.clock)
+        s.things[at].aim = aim
     }
 }
 
@@ -440,13 +541,12 @@ pub fn Stage.work(mut s: Stage) -> bool needs { std.tasks.Tasks } {
     false
 }
 
-fn Stage.sky(s: Stage) -> u32 {
-    let shades = s.shades_at(s.now)
-    match s.dimension {
-        "the_nether" => shades.fog ?? EMBER
-        "the_end" => VOID
-        _ => shades.sky ?? DAY
-    }
+fn Stage.lamp_at(s: Stage, b: Bearing, up: f32, lamps: Lamps) -> Point {
+    let x = below(b.x)
+    let y = below(b.y + up.to_f64())
+    let z = below(b.z)
+    let light = s.world.light(x, y, z)
+    lamps.of(if light == 0 { s.world.light_beside(x, y, z) } else { light })
 }
 
 fn Stage.corner_of(s: Stage, at: Spotted) -> (f64, f64, f64) {
@@ -475,19 +575,26 @@ fn Stage.in_sight(s: Stage, l: Lens, outside: bool) -> Vec<Shown> {
     out
 }
 
-fn Batch.thing(mut b: Batch, l: Lens, t: Thing, pictures: Pictures) {
+fn Batch.thing(mut b: Batch, l: Lens, t: Thing, clock: u64, lamp: Point, lamps: Lamps, pictures: Pictures) {
     let at = l.from_eye(t.now.x, t.now.y, t.now.z)
     let reach: f32 = if t.turns { 4.0 } else { 0.0 }
     let room = point(reach, reach, reach)
     if !l.sees(t.body.low.minus(room).plus(at), t.body.high.plus(room).plus(at)) { return }
     let trunk = (if t.turns { turned('y', t.now.yaw) } else { still() }).then(shifted(at.x, at.y, at.z))
-    b.mesh(l, t.body, Pose { place: trunk, loose: true }, pictures)
-    if t.head.is_empty() { return }
-    let turn = chain([turned('x', t.now.pitch), turned('y', t.now.head - t.now.yaw), shifted(t.neck.x, t.neck.y, t.neck.z), trunk])
-    b.mesh(l, t.head, Pose { place: turn, loose: true }, pictures)
+    b.mesh(l, t.body, Pose { place: trunk, lamp: .Some(lamp) }, lamps, pictures)
+    let swing = t.stride.swing(clock)
+    for limb in t.limbs {
+        let turn = if limb.joint == NODDING {
+            turned('x', t.now.pitch).then(turned('y', t.now.head - t.now.yaw))
+        } else {
+            turned('x', swing * JOINTS[(limb.joint - 1).to_u64()].1)
+        }
+        let place = chain([turn, shifted(limb.pivot.x, limb.pivot.y, limb.pivot.z), trunk])
+        b.mesh(l, limb.mesh, Pose { place, lamp: .Some(lamp) }, lamps, pictures)
+    }
 }
 
-fn Stage.tags(s: Stage, l: Lens, shown: Vec<Shown>, h: u64) -> Batch {
+fn Stage.tags(s: Stage, l: Lens, shown: Vec<Shown>, lamps: Lamps, h: u64) -> Batch {
     let out = Batch.new(h)
     let i = shown.len()
     while i > 0 {
@@ -496,7 +603,7 @@ fn Stage.tags(s: Stage, l: Lens, shown: Vec<Shown>, h: u64) -> Batch {
         let t = s.things[shown[i].at]
         if t.tag.is_empty() { continue }
         let at = l.from_eye(t.now.x, t.now.y + (t.tall + TAG_LIFT).to_f64(), t.now.z)
-        out.mesh(l, t.tag, Pose { place: l.facing_me(at), loose: true }, s.studio.pictures)
+        out.mesh(l, t.tag, Pose { place: l.facing_me(at), lamp: .Some(WHOLE) }, lamps, s.studio.pictures)
     }
     out
 }
@@ -529,7 +636,7 @@ fn rope(from: Point, to: Point, picture: u32) -> Vec<Face> {
     out
 }
 
-fn Stage.leads(s: Stage, l: Lens, h: u64) -> Batch {
+fn Stage.leads(s: Stage, l: Lens, lamps: Lamps, h: u64) -> Batch {
     let out = Batch.new(h)
     let picture = s.studio.pictures.placed(ROPE_CLOTH) ?? MISSING
     for led in s.things {
@@ -541,15 +648,23 @@ fn Stage.leads(s: Stage, l: Lens, h: u64) -> Batch {
         let gap = point((led.now.x - holder.now.x).to_f32(), (led.now.y - holder.now.y).to_f32(), (led.now.z - holder.now.z).to_f32())
         let faces = rope(point(0.0, holder.tall * 0.5, 0.0), gap.plus(neck), picture)
         let from = l.from_eye(holder.now.x, holder.now.y, holder.now.z)
-        out.mesh(l, mesh_of(faces, s.world.plain, 1.0, FINE_GRAIN), Pose { place: shifted(from.x, from.y, from.z), loose: true }, s.studio.pictures)
+        let lamp = s.lamp_at(holder.now, holder.tall * EYE_SHARE, lamps)
+        let pose = Pose { place: shifted(from.x, from.y, from.z), lamp: .Some(lamp) }
+        out.mesh(l, mesh_of(faces, s.world.plain, 1.0, FINE_GRAIN), pose, lamps, s.studio.pictures)
     }
     out
 }
 
 pub fn Stage.picture(s: Stage, w: u64, h: u64, eye: Sight, outside: bool) -> Canvas needs { std.tasks.Tasks } {
-    let sky = swapped(s.sky())
     let far = (s.range * SIDE).to_f32()
-    let haze = Haze { start: far * 0.7, stop: far, color: sky }
+    let lamps = s.hour.lamps(s.dimension)
+    let air = s.hour.air(s.dimension, s.shades_at(s.now)).toward(eye.ahead(), s.range.to_f32())
+    let sky = inked(air.horizon)
+    let haze = if s.dimension == "the_nether" {
+        Haze { start: EMBER_HAZE.0, stop: std.f32.min(EMBER_HAZE.1, far), color: sky }
+    } else {
+        Haze { start: far * HAZE_FROM, stop: far, color: sky }
+    }
     let l = Lens.new(eye, w, h, haze)
     let shown = s.in_sight(l, outside)
     let share = shown.len() / PARCELS + 1
@@ -563,15 +678,18 @@ pub fn Stage.picture(s: Stage, w: u64, h: u64, eye: Sight, outside: bool) -> Can
             if one.section {
                 let (x, y, z) = s.corner_of(section_at(one.spot))
                 let from = l.from_eye(x, y, z)
-                b.mesh(l, s.meshes.values_view()[one.at], Pose { place: shifted(from.x, from.y, from.z), loose: false }, pictures)
+                let pose = Pose { place: shifted(from.x, from.y, from.z), lamp: .None }
+                b.mesh(l, s.meshes.values_view()[one.at], pose, lamps, pictures)
             } else {
-                b.thing(l, s.things[one.at], pictures)
+                let t = s.things[one.at]
+                b.thing(l, t, s.clock, s.lamp_at(t.now, t.tall * EYE_SHARE, lamps), lamps, pictures)
             }
         }
         b
     }
-    batches.push(s.leads(l, h))
-    let canvas = Canvas.new(w, h, sky)
-    paint(batches, s.tags(l, shown, h), pictures, haze, mut canvas)
+    batches.push(s.leads(l, lamps, h))
+    let canvas = Canvas.new(w, h, if air.open { 0 } else { sky })
+    s.heavens.paint(air, l, mut canvas)
+    paint(batches, s.tags(l, shown, lamps, h), pictures, haze, mut canvas)
     canvas
 }

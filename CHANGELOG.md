@@ -23,6 +23,11 @@ server was a world of missing names and wrong colours. Now the server decides, a
 - **`/pov`, `/record` and `/snapshot` share that camera**, and all of them can look from outside the body
   (`back orbit tilt drop`).
 
+- **Light and sky.** Pictures now show torchlight, dark caves, day and night, the sun, the moon's phases,
+  stars, clouds, sunsets and rain, with the game's own light formula at its `Bright` setting. The server
+  sends light once per chunk, so the renderer works out every later change itself, like the game does.
+- **Walking legs.** Legs and arms swing with the distance walked, and zombies hold their arms out.
+
 ### Fixed
 - An animal on a lead counted as riding, because since 1.9 that packet means something else.
 - `/lookat` without coordinates sent nonsense angles and got the bot kicked. It now says what is missing.

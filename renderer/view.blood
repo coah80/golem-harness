@@ -8,13 +8,13 @@ const BATCH: u64 = 3000
 pub struct Sight { pub x: f64, pub y: f64, pub z: f64, pub yaw: f32, pub pitch: f32 }
 
 @derive(Copy)
-pub struct Lens { eye: Sight, right: Point, up: Point, ahead: Point, focal: f32, w: f32, h: f32, pub haze: Haze }
+pub struct Lens { pub eye: Sight, right: Point, up: Point, ahead: Point, focal: f32, w: f32, h: f32, pub haze: Haze }
 
 @derive(Copy)
-pub struct Pose { pub place: Place, pub loose: bool }
+pub struct Pose { pub place: Place, pub lamp: Option<Point> }
 
 @derive(Copy)
-struct Seen { x: f32, y: f32, far: f32, u: f32, v: f32, light: f32 }
+struct Seen { x: f32, y: f32, far: f32, u: f32, v: f32, light: Point }
 
 @derive(Copy)
 pub struct Pane { far: f32, tri: Tri }
@@ -36,6 +36,12 @@ pub fn Sight.stepped_back(eye: Sight, v: std.json.Value) -> Sight {
     }
 }
 
+pub fn Sight.ahead(eye: Sight) -> Point {
+    let (sy, cy) = std.f32.sin_cos(eye.yaw)
+    let (sp, cp) = std.f32.sin_cos(eye.pitch)
+    point(-cp * sy, sp, -cp * cy)
+}
+
 pub fn Lens.new(eye: Sight, w: u64, h: u64, haze: Haze) -> Lens {
     let (sy, cy) = std.f32.sin_cos(eye.yaw)
     let (sp, cp) = std.f32.sin_cos(eye.pitch)
@@ -43,7 +49,7 @@ pub fn Lens.new(eye: Sight, w: u64, h: u64, haze: Haze) -> Lens {
         eye
         right: point(cy, 0.0, -sy)
         up: point(sp * sy, cp, sp * cy)
-        ahead: point(-cp * sy, sp, -cp * cy)
+        ahead: eye.ahead()
         focal: h.to_f32() / 2.0 / std.f32.tan(FIELD / 2.0)
         w: w.to_f32()
         h: h.to_f32()
@@ -53,6 +59,23 @@ pub fn Lens.new(eye: Sight, w: u64, h: u64, haze: Haze) -> Lens {
 
 pub fn Lens.from_eye(l: Lens, x: f64, y: f64, z: f64) -> Point {
     point((x - l.eye.x).to_f32(), (y - l.eye.y).to_f32(), (z - l.eye.z).to_f32())
+}
+
+@inline
+pub fn Lens.way(l: Lens, col: u64, row: u64) -> Point {
+    let x = (col.to_f32() + 0.5 - l.w / 2.0) / l.focal
+    let y = (l.h / 2.0 - row.to_f32() - 0.5) / l.focal
+    let out = l.ahead.plus(l.right.times(x)).plus(l.up.times(y))
+    out.times(1.0 / out.dot(out).sqrt())
+}
+
+pub fn Lens.dot_at(l: Lens, way: Point, size: f32) -> Option<(u64, u64, u64)> {
+    let far = l.ahead.dot(way)
+    if far < NEAR { return .None }
+    let x = l.w / 2.0 + l.focal * l.right.dot(way) / far
+    let y = l.h / 2.0 - l.focal * l.up.dot(way) / far
+    if x < 0.0 || y < 0.0 || x >= l.w || y >= l.h { return .None }
+    .Some((x.to_u64(), y.to_u64(), std.f32.max(l.focal * size * 2.0, 1.0).to_u64()))
 }
 
 pub fn Lens.facing_me(l: Lens, at: Point) -> Place { Place { across: l.right, up: l.up, out: l.ahead.times(-1.0), at } }
@@ -90,7 +113,7 @@ fn between(a: Seen, b: Seen) -> Seen {
         far: NEAR
         u: a.u + (b.u - a.u) * t
         v: a.v + (b.v - a.v) * t
-        light: a.light + (b.light - a.light) * t
+        light: a.light.toward(b.light, t)
     }
 }
 
@@ -116,19 +139,25 @@ fn Batch.clipped(mut b: Batch, l: Lens, three: [Seen; 3], q: Quad, clear: bool, 
     for i in 2..kept.len() { b.put(tri(kept[0], kept[i - 1], kept[i], q.picture, 0, q.color, l.w, l.h), clear, far) }
 }
 
-fn Batch.quad(mut b: Batch, l: Lens, m: Mesh, q: Quad, pose: Pose, pictures: Pictures, clear: bool) {
+@inline
+fn lit_by(q: Quad, i: u64, pose: Pose, lamps: Lamps) -> Point {
+    if q.block[i] == EMISSIVE { return WHOLE }
+    pose.lamp ?? lamps.at(q.block[i], q.sky[i])
+}
+
+fn Batch.quad(mut b: Batch, l: Lens, m: Mesh, q: Quad, pose: Pose, lamps: Lamps, pictures: Pictures, clear: bool) {
     let points: [Point; 4] = [point(0.0, 0.0, 0.0); 4]
     for i in 0u64..4 {
         let p = point(q.at[i * 3].to_f32(), q.at[i * 3 + 1].to_f32(), q.at[i * 3 + 2].to_f32()).times(m.unit)
         points[i] = pose.place.put(p)
     }
-    if !pose.loose && !clear {
+    if pose.lamp.is_none() && !clear {
         let down = points[2].minus(points[0])
         let along = points[1].minus(points[0])
         let normal = point(down.y * along.z - down.z * along.y, down.z * along.x - down.x * along.z, down.x * along.y - down.y * along.x)
         if normal.dot(points[0]) >= 0.0 { return }
     }
-    let seen: [Seen; 4] = [Seen { x: 0.0, y: 0.0, far: 0.0, u: 0.0, v: 0.0, light: 0.0 }; 4]
+    let seen: [Seen; 4] = [Seen { x: 0.0, y: 0.0, far: 0.0, u: 0.0, v: 0.0, light: WHOLE }; 4]
     let behind: u64 = 0
     let beyond: u64 = 0
     for i in 0u64..4 {
@@ -141,12 +170,12 @@ fn Batch.quad(mut b: Batch, l: Lens, m: Mesh, q: Quad, pose: Pose, pictures: Pic
             far
             u: q.uv[i * 2].to_f32() / FINE
             v: q.uv[i * 2 + 1].to_f32() / FINE
-            light: q.light[i].to_f32() / 255.0
+            light: lit_by(q, i, pose, lamps).times(q.shade[i].to_f32() / 255.0)
         }
     }
     if behind == 4 || beyond == 4 { return }
     let far = (seen[0].far + seen[1].far + seen[2].far + seen[3].far) / 4.0
-    let flip = seen[0].light + seen[3].light < seen[1].light + seen[2].light
+    let flip = seen[0].light.plus(seen[3].light).dot(WHOLE) < seen[1].light.plus(seen[2].light).dot(WHOLE)
     if behind > 0 {
         b.clipped(l, if flip { [seen[0], seen[2], seen[1]] } else { [seen[0], seen[2], seen[3]] }, q, clear, far)
         b.clipped(l, if flip { [seen[2], seen[3], seen[1]] } else { [seen[0], seen[3], seen[1]] }, q, clear, far)
@@ -163,9 +192,9 @@ fn Batch.quad(mut b: Batch, l: Lens, m: Mesh, q: Quad, pose: Pose, pictures: Pic
     }
 }
 
-pub fn Batch.mesh(mut b: Batch, l: Lens, m: Mesh, pose: Pose, pictures: Pictures) {
-    for q in m.solid { b.quad(l, m, q, pose, pictures, false) }
-    for q in m.blend { b.quad(l, m, q, pose, pictures, true) }
+pub fn Batch.mesh(mut b: Batch, l: Lens, m: Mesh, pose: Pose, lamps: Lamps, pictures: Pictures) {
+    for q in m.solid { b.quad(l, m, q, pose, lamps, pictures, false) }
+    for q in m.blend { b.quad(l, m, q, pose, lamps, pictures, true) }
 }
 
 fn panes_in(batches: Vec<Batch>, labels: Batch, h: u64) -> Batch {

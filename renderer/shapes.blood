@@ -36,7 +36,7 @@ pub struct Face {
     pub blend: bool = false
     pub shade: bool = true
     pub glow: bool = false
-    pub head: bool = false
+    pub joint: u8 = 0
 }
 
 @inline
@@ -50,6 +50,12 @@ pub fn Point.minus(a: Point, b: Point) -> Point { Point { x: a.x - b.x, y: a.y -
 
 @inline
 pub fn Point.times(a: Point, n: f32) -> Point { Point { x: a.x * n, y: a.y * n, z: a.z * n } }
+
+@inline
+pub fn Point.tinted(a: Point, b: Point) -> Point { Point { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+
+@inline
+pub fn Point.toward(a: Point, b: Point, share: f32) -> Point { a.plus(b.minus(a).times(share)) }
 
 @inline
 pub fn Point.dot(a: Point, b: Point) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }

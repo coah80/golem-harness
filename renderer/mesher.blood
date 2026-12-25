@@ -10,9 +10,22 @@ const STEPS: [i64; 6] = [-324, 324, -18, 18, -1, 1]
 const QUILT: u64 = 6
 
 @derive(Copy)
-pub struct Quad { pub at: [i16; 12], pub uv: [i16; 8], pub light: [u8; 4], pub color: u32, pub picture: u32 }
+pub struct Quad {
+    pub at: [i16; 12]
+    pub uv: [i16; 8]
+    pub shade: [u8; 4]
+    pub block: [u8; 4]
+    pub sky: [u8; 4]
+    pub color: u32
+    pub picture: u32
+}
 
 pub struct Mesh { pub solid: Vec<Quad>, pub blend: Vec<Quad>, pub unit: f32, pub low: Point, pub high: Point }
+
+@derive(Copy)
+struct Shine { shade: [f32; 4], block: [u8; 4], sky: [u8; 4] }
+
+struct Patch { cells: Vec<u16>, lights: Vec<u8> }
 
 struct Soil { ids: Vec<u16>, plain: [bool; 4] }
 
@@ -38,7 +51,7 @@ fn small(v: f32, scale: f32) -> i16 { std.f32.clamp(std.f32.floor(v * scale + 0.
 @inline
 fn lit(light: f32) -> u8 { std.f32.clamp(light * 255.0 + 0.5, 0.0, 255.0).to_u8() }
 
-pub fn Mesh.add(mut m: Mesh, f: Face, origin: Point, size: f32, lights: [f32; 4], color: u32) {
+fn Mesh.add(mut m: Mesh, f: Face, origin: Point, size: f32, s: Shine, color: u32) {
     let at: [i16; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let uv: [i16; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
     let scale = 1.0 / m.unit
@@ -52,7 +65,16 @@ pub fn Mesh.add(mut m: Mesh, f: Face, origin: Point, size: f32, lights: [f32; 4]
         m.low = point(std.f32.min(m.low.x, p.x), std.f32.min(m.low.y, p.y), std.f32.min(m.low.z, p.z))
         m.high = point(std.f32.max(m.high.x, p.x), std.f32.max(m.high.y, p.y), std.f32.max(m.high.z, p.z))
     }
-    let quad = Quad { at, uv, light: [lit(lights[0]), lit(lights[1]), lit(lights[2]), lit(lights[3])], color, picture: f.picture }
+    let block = if f.glow { [EMISSIVE; 4] } else { s.block }
+    let quad = Quad {
+        at
+        uv
+        shade: [lit(s.shade[0]), lit(s.shade[1]), lit(s.shade[2]), lit(s.shade[3])]
+        block
+        sky: s.sky
+        color
+        picture: f.picture
+    }
     if f.blend { m.blend.push(quad) } else { m.solid.push(quad) }
 }
 
@@ -60,20 +82,21 @@ pub fn mesh_of(faces: Vec<Face>, shades: Shades, size: f32, unit: f32) -> Mesh {
     let out = Mesh.new(unit)
     for f in faces {
         let light: f32 = if f.glow || !f.shade { 1.0 } else { shading(f.normal) }
-        out.add(f, point(0.0, 0.0, 0.0), size, [light, light, light, light], shades.color(f.tint))
+        let shine = Shine { shade: [light; 4], block: [0; 4], sky: [0; 4] }
+        out.add(f, point(0.0, 0.0, 0.0), size, shine, shades.color(f.tint))
     }
     out
 }
 
-fn World.neighborhood(w: World, cx: i32, sy: i32, cz: i32) -> Vec<u16> {
-    let out: Vec<u16> = Vec.filled(CELLS, 0)
+fn World.patch(w: World, cx: i32, sy: i32, cz: i32) -> Patch {
+    let out = Patch { cells: Vec.filled(CELLS, 0), lights: Vec.filled(CELLS, OPEN_SKY) }
     for dz in -1i32..2 {
         for dx in -1i32..2 {
             let .Some(column) = w.columns.get_view(column_key(cx + dx, cz + dz)) else { continue }
             for dy in -1i32..2 {
                 let y = sy + dy
-                if y < 0 || y.to_u64() >= column.sections.len() || column.sections[y.to_u64()].is_empty() { continue }
-                copy_part(column.sections[y.to_u64()], dx, dy, dz, mut out)
+                if y < 0 || y.to_u64() >= column.sections.len() { continue }
+                out.fill(column, y.to_u64(), dx, dy, dz)
             }
         }
     }
@@ -82,15 +105,19 @@ fn World.neighborhood(w: World, cx: i32, sy: i32, cz: i32) -> Vec<u16> {
 
 fn reach_of(d: i32) -> (i64, i64) { if d < 0 { (15, 16) } else if d > 0 { (0, 1) } else { (0, 16) } }
 
-fn copy_part(section: Vec<u16>, dx: i32, dy: i32, dz: i32, mut out: Vec<u16>) {
+fn Patch.fill(mut p: Patch, column: Column, section: u64, dx: i32, dy: i32, dz: i32) {
     let xs = reach_of(dx)
     let ys = reach_of(dy)
     let zs = reach_of(dz)
+    let solid = !column.sections[section].is_empty()
+    let even = column.lights[section].len() == 1
     for y in ys.0..ys.1 {
         for z in zs.0..zs.1 {
             for x in xs.0..xs.1 {
                 let to = cell(x + dx.to_i64() * 16, y + dy.to_i64() * 16, z + dz.to_i64() * 16)
-                out[to] = section[((y << 8) | (z << 4) | x).to_u64()]
+                let from = ((y << 8) | (z << 4) | x).to_u64()
+                if solid { p.cells[to] = column.sections[section][from] }
+                p.lights[to] = column.lights[section][if even { 0u64 } else { from }]
             }
         }
     }
@@ -137,11 +164,22 @@ fn World.tinted(w: World, soil: Soil, tint: Tint, x: i64, y: i64, z: i64) -> u32
 @inline
 fn World.solid(w: World, cells: Vec<u16>, at: i64) -> u64 { if w.blocks[cells[at.to_u64()].to_u64()].occludes { 1 } else { 0 } }
 
-fn World.corner_lights(w: World, cells: Vec<u16>, f: Face, at: u64) -> [f32; 4] {
-    if f.cull == NO_SIDE { return [1.0, 1.0, 1.0, 1.0] }
+fn Patch.own_light(p: Patch, at: u64) -> u8 {
+    let out = p.lights[at]
+    if out != 0 { return out }
+    for step in STEPS { out = brighter(out, p.lights[(at.to_i64() + step).to_u64()]) }
+    out
+}
+
+fn World.shine(w: World, p: Patch, f: Face, at: u64) -> Shine {
+    if f.cull == NO_SIDE {
+        let own = p.own_light(at)
+        return Shine { shade: [1.0; 4], block: [(own & 15) * 4; 4], sky: [(own >> 4) * 4; 4] }
+    }
+    let out = Shine { shade: [1.0; 4], block: [0; 4], sky: [0; 4] }
     let start = at.to_i64() + STEPS[f.cull.to_u64()]
     let axis = f.cull >> 1
-    let out: [f32; 4] = [1.0, 1.0, 1.0, 1.0]
+    let front = p.lights[start.to_u64()]
     for i in 0u64..4 {
         let c = f.corners[i]
         let across = if c.x > 8.0 { 1i64 } else { -1i64 }
@@ -149,9 +187,17 @@ fn World.corner_lights(w: World, cells: Vec<u16>, f: Face, at: u64) -> [f32; 4] 
         let out_by = if c.z > 8.0 { PAD } else { -PAD }
         let a = if axis == 2 { out_by } else { across }
         let b = if axis == 0 { out_by } else { up }
-        let one = w.solid(cells, start + a)
-        let two = w.solid(cells, start + b)
-        out[i] = CORNER_LIGHT[if one + two == 2 { 3 } else { one + two + w.solid(cells, start + a + b) }]
+        let one = w.solid(p.cells, start + a)
+        let two = w.solid(p.cells, start + b)
+        let shut = one + two == 2
+        out.shade[i] = CORNER_LIGHT[if shut { 3 } else { one + two + w.solid(p.cells, start + a + b) }]
+        let corner = if shut { start } else { start + a + b }
+        for spot in [start, start + a, start + b, corner] {
+            let there = p.lights[spot.to_u64()]
+            let light = if there == 0 { front } else { there }
+            out.block[i] += light & 15
+            out.sky[i] += light >> 4
+        }
     }
     out
 }
@@ -212,14 +258,14 @@ pub fn World.mesh(w: World, cx: i32, sy: i32, cz: i32) -> Mesh {
     let .Some(column) = w.columns.get_view(column_key(cx, cz)) else { return out }
     if !w.has_section(cx, sy, cz) { return out }
     let bottom = column.min_y + sy * SIDE
-    let cells = w.neighborhood(cx, sy, cz)
+    let patch = w.patch(cx, sy, cz)
     let soil = w.soil(cx, bottom, cz)
     let wet: Vec<Face> = []
     for y in 0i64..16 {
         for z in 0i64..16 {
             for x in 0i64..16 {
                 let at = cell(x, y, z)
-                let local = cells[at].to_u64()
+                let local = patch.cells[at].to_u64()
                 if local == 0 || w.blocks[local].empty { continue }
                 let wx = cx * SIDE + x.to_i32()
                 let wy = bottom + y.to_i32()
@@ -227,14 +273,14 @@ pub fn World.mesh(w: World, cx: i32, sy: i32, cz: i32) -> Mesh {
                 let corner = point(x.to_f32(), y.to_f32(), z.to_f32())
                 if !w.blocks[local].choices.is_empty() && !(w.bare.len() > 0 && w.bare.contains(cell_key(wx, wy, wz))) {
                     for f in w.blocks[local].choices[w.blocks[local].choice_at(wx, wy, wz)].faces {
-                        if f.cull != NO_SIDE && w.is_hidden(cells, w.blocks[local], at, x, y, z, f.cull) { continue }
-                        w.lay(cells, soil, f, at, corner, mut out)
+                        if f.cull != NO_SIDE && w.is_hidden(patch.cells, w.blocks[local], at, x, y, z, f.cull) { continue }
+                        w.lay(patch, soil, f, at, corner, mut out)
                     }
                 }
                 if w.blocks[local].fluid is .Some(fluid) {
                     wet.clear()
-                    fluid.faces(w.around(cells, fluid, at), mut wet)
-                    for f in wet { w.lay(cells, soil, f, at, corner, mut out) }
+                    fluid.faces(w.around(patch.cells, fluid, at), mut wet)
+                    for f in wet { w.lay(patch, soil, f, at, corner, mut out) }
                 }
             }
         }
@@ -242,12 +288,12 @@ pub fn World.mesh(w: World, cx: i32, sy: i32, cz: i32) -> Mesh {
     out
 }
 
-fn World.lay(w: World, cells: Vec<u16>, soil: Soil, f: Face, at: u64, corner: Point, mut out: Mesh) {
-    let lights: [f32; 4] = [1.0, 1.0, 1.0, 1.0]
-    if !f.glow {
-        lights = w.corner_lights(cells, f, at)
-        let shade: f32 = if f.shade { shading(f.normal) } else { 1.0 }
-        for i in 0u64..4 { lights[i] = lights[i] * shade }
+fn World.lay(w: World, patch: Patch, soil: Soil, f: Face, at: u64, corner: Point, mut out: Mesh) {
+    let shine = w.shine(patch, f, at)
+    if f.glow { shine.shade = [1.0; 4] } else if f.shade {
+        let shade = shading(f.normal)
+        for i in 0u64..4 { shine.shade[i] = shine.shade[i] * shade }
     }
-    out.add(f, corner, 1.0 / 16.0, lights, w.tinted(soil, f.tint, corner.x.to_i64(), corner.y.to_i64(), corner.z.to_i64()))
+    let color = w.tinted(soil, f.tint, corner.x.to_i64(), corner.y.to_i64(), corner.z.to_i64())
+    out.add(f, corner, 1.0 / 16.0, shine, color)
 }

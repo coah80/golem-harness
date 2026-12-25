@@ -8,6 +8,8 @@ const SCALED_IN_LAYERS: u32 = 40
 const ORB: u32 = 0xa0ff20
 const SQUEEZE: f32 = 0.9375
 const TENTACLES: u64 = 9
+const REACH: f32 = -1.3962634
+const GROPING: [str; 5] = ["zombie", "husk", "drowned", "zombie_villager", "zombified_piglin"]
 const SHOULDER: (f32, f32) = (5.0, 2.0)
 const HIDDEN: [str; 8] = [
     "marker", "interaction", "area_effect_cloud", "lightning_bolt", "item_display", "block_display", "text_display",
@@ -54,7 +56,7 @@ pub struct Being {
     pub uuid: str
 }
 
-pub struct Figure { pub faces: Vec<Face>, pub neck: Option<Point>, pub strange: bool }
+pub struct Figure { pub faces: Vec<Face>, pub pivots: Vec<Option<Point>>, pub strange: bool }
 
 fn poses_in(v: std.json.Value) -> Vec<Bend> {
     let out: Vec<Bend> = []
@@ -386,6 +388,9 @@ fn Studio.bends(s: Studio, b: Being, name: str, layer: str) -> Vec<Bend> {
             out.push(swung("${side}_arm", -0.62831855, 0.0, 0.0))
         }
     }
+    if listed(GROPING, name) {
+        for arm in ["right_arm", "left_arm"] { out.push(swung(arm, REACH, 0.0, 0.0)) }
+    }
     if name.ends_with("ghast") {
         for i in 0..TENTACLES { out.push(swung("tentacle$i", 0.2 * std.f32.sin(i.to_f32()) + 0.4, 0.0, 0.0)) }
     }
@@ -409,7 +414,7 @@ fn Studio.crown(mut s: Studio, b: Being) -> Vec<Face> {
     let look = s.item(worn)
     if look.flat || look.faces.is_empty() { return [] }
     let place = chain([shifted(-8.0, -8.0, -8.0), scaled(0.625, -0.625, -0.625), shifted(0.0, -4.0, 0.0)])
-    moved(look.faces, place).map { f => Face { head: true, ..f } }
+    moved(look.faces, place).map { f => Face { joint: NODDING, ..f } }
 }
 
 fn flipped() -> Place { scaled(-1.0, -1.0, 1.0).then(shifted(0.0, FEET, 0.0)) }
@@ -544,10 +549,12 @@ fn Studio.figure(mut s: Studio, b: Being, name: str, found_layer: str, skin: str
     let grown = scaled(scale, scale, scale)
     let out = moved(faces, place.then(grown))
     for (slot, arm, side) in [(0u64, "right_arm", 1.0f32), (1u64, "left_arm", -1.0f32)] {
-        out.append_move(moved(s.held(b.wears(slot), side), arm_swing(bends, arm, side).then(grown)))
+        let held = moved(s.held(b.wears(slot), side), arm_swing(bends, arm, side).then(grown))
+        out.append_move(held.map { f => Face { joint: joint_of(arm), ..f } })
     }
-    let neck: Option<Point> = if s.layers.neck(layer) is .Some(at) { .Some(grown.put(place.put(at))) } else { .None }
-    Figure { faces: out, neck, strange: false }
+    let last = if b.sits { NODDING } else if listed(GROPING, name) { joint_of("left_leg") } else { 255u8 }
+    let pivots = s.layers.pivots(layer, place.then(grown))
+    Figure { faces: out.map { f => if f.joint > last { Face { joint: 0, ..f } } else { f } }, pivots, strange: false }
 }
 
 pub fn Studio.creature(mut s: Studio, b: Being) -> Figure {
@@ -567,7 +574,7 @@ pub fn Studio.creature(mut s: Studio, b: Being) -> Figure {
     if layer != "" && skin != "" { return s.figure(b, n.path, layer, skin) }
     let carried = s.floating(b.id, 0.5)
     if !carried.is_empty() { return standing_still(carried) }
-    Figure { faces: s.crate(b, skin), neck: .None, strange: true }
+    Figure { faces: s.crate(b, skin), pivots: [], strange: true }
 }
 
-fn standing_still(faces: Vec<Face>) -> Figure { Figure { faces: faces.clone(), neck: .None, strange: false } }
+fn standing_still(faces: Vec<Face>) -> Figure { Figure { faces: faces.clone(), pivots: [], strange: false } }

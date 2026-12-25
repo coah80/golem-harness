@@ -1,4 +1,5 @@
 const { Vec3 } = require('vec3')
+const lightOf = require('./light')
 
 const SIDE = 16
 const BUDGET = 8
@@ -50,8 +51,10 @@ function sectionBiomes (column, minY, height) {
 
 module.exports = function openTerrain (bot, tell, names) {
   const waiting = new Map()
+  const stirred = new Map()
   let told = new Set()
   let awake = false
+  let stale = false
   let rest = null
 
   const learn = arrays => {
@@ -109,11 +112,19 @@ module.exports = function openTerrain (bot, tell, names) {
     const kept = packed.filter(Boolean)
     learn(kept)
     const widths = packed.map(states => (states ? states.BYTES_PER_ELEMENT : 0))
+    const { lights, body } = lightOf(column, sections.length)
     tell(
-      { do: 'column', x, z, minY, sections: widths },
-      Buffer.concat([...kept, sectionBiomes(column, minY, height)].map(bytesOf))
+      { do: 'column', x, z, minY, sections: widths, lights },
+      Buffer.concat([...body, ...[...kept, sectionBiomes(column, minY, height)].map(bytesOf)])
     )
     if (names().joins) mend(x, z, minY, height)
+  }
+
+  const relight = (x, z) => {
+    const column = bot.world.getColumn(x, z)
+    if (!awake || !column || waiting.has(`${x},${z}`)) return
+    const { lights, body } = lightOf(column, (column.worldHeight ?? 256) / SIDE)
+    tell({ do: 'light', x, z, lights }, Buffer.concat(body))
   }
 
   const calm = () => {
@@ -132,8 +143,16 @@ module.exports = function openTerrain (bot, tell, names) {
       send(at.x, at.z)
       if (Date.now() > until) break
     }
-    if (waiting.size) soon(deliver)
-    else rest = setTimeout(calm, QUIET)
+    if (waiting.size) return soon(deliver)
+    if (stale) tell({ do: 'stirred', places: [...stirred.values()].flatMap(places => [...places.values()]) })
+    stale = false
+    rest = setTimeout(calm, QUIET)
+  }
+
+  const note = ({ x, y, z }) => {
+    const column = `${x >> 4},${z >> 4}`
+    if (!stirred.has(column)) stirred.set(column, new Map())
+    stirred.get(column).set(`${x},${y},${z}`, { x, y, z })
   }
 
   const expect = (x, z) => {
@@ -146,16 +165,26 @@ module.exports = function openTerrain (bot, tell, names) {
     waiting.set(`${x},${z}`, { x, z })
   }
 
-  bot.on('chunkColumnLoad', ({ x, z }) => expect(x >> 4, z >> 4))
+  bot.on('chunkColumnLoad', ({ x, z }) => {
+    stirred.delete(`${x >> 4},${z >> 4}`)
+    expect(x >> 4, z >> 4)
+  })
   bot.on('chunkColumnUnload', ({ x, z }) => {
+    stirred.delete(`${x >> 4},${z >> 4}`)
     waiting.delete(`${x >> 4},${z >> 4}`)
     if (awake) tell({ do: 'forget', x: x >> 4, z: z >> 4 })
   })
   bot.on('blockUpdate', (before, after) => {
-    if (!awake || !after) return
+    if (!after) return
+    note(after.position)
+    if (!awake) return
     const { x, y, z } = after.position
     change(x, y, z)
     if (names().joins) for (const [dx, dy, dz] of BESIDE) change(x + dx, y + dy, z + dz)
+  })
+
+  bot._client.on('update_light', ({ chunkX, chunkZ }) => {
+    if (awake) setImmediate(() => relight(chunkX, chunkZ))
   })
 
   bot._client.on('tile_entity_data', ({ location }) => {
@@ -166,6 +195,7 @@ module.exports = function openTerrain (bot, tell, names) {
   return {
     open () {
       awake = true
+      stale = true
       told = new Set()
       tell({ do: 'arriving', more: true })
       rest = setTimeout(calm, QUIET)

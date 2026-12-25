@@ -1,0 +1,307 @@
+namespace lens
+
+const DAY_LONG: f32 = 24000.0
+const ZENITH: u32 = 0x78a7ff
+const HORIZON: u32 = 0xc0d8ff
+const HORIZON_AT_NIGHT: u32 = 0x0f0f16
+const CLOUDS_AT_NIGHT: u32 = 0x191926
+const MOONLIGHT: u32 = 0x7a7aff
+const TORCHLIGHT: u32 = 0xffd88c
+const TORCH_POWER: f32 = 1.4
+const NIGHT_SKY_POWER: f32 = 0.24
+const STAR_POWER: f32 = 0.5
+const EMBER: u32 = 0x330808
+const VOID: u32 = 0x0b0a14
+const SUN_SIZE: f32 = 0.3
+const MOON_SIZE: f32 = 0.2
+const PHASES: [str; 8] = [
+    "full_moon", "waning_gibbous", "third_quarter", "waning_crescent", "new_moon", "waxing_crescent", "first_quarter",
+    "waxing_gibbous"
+]
+const SHEET_ACROSS: u64 = 4
+const SHEET_DOWN: u64 = 2
+const HAZE_REACH: f32 = 32.0
+const GLOW_RISE: f32 = 0.33
+const STARS: u32 = 1500
+const CLOUD_HEIGHT: f64 = 192.33
+const CLOUD_CELL: f32 = 12.0
+const CLOUD_DRIFT: f64 = 0.03
+const CLOUD_SHIFT: f64 = 3.96
+const CLOUD_ALPHA: f32 = 0.8
+const CLOUD_BELLY: f32 = 0.7
+const CLOUD_REACH: f32 = 1800.0
+const STEPS_OF_LIGHT: u64 = 61
+pub const EMISSIVE: u8 = 255
+pub const WHOLE: Point = Point { x: 1.0, y: 1.0, z: 1.0 }
+
+@derive(Copy)
+pub struct Hour { time: f32, day: i64, age: f64, wet: f32 }
+
+struct Disc { w: u64, h: u64, left: u64, top: u64, side: u64, px: Vec<u32> }
+
+pub struct Heavens { sun: Option<Disc>, moons: Vec<Disc>, clouds: Option<Disc> }
+
+pub struct Lamps { table: Vec<Point> }
+
+@derive(Copy)
+struct Orb { way: Point, along: Point, size: f32, share: f32 }
+
+@derive(Copy)
+pub struct Air {
+    zenith: Point
+    pub horizon: Point
+    glow: Point
+    glowing: f32
+    sun: Point
+    stars: f32
+    clouds: Point
+    hour: Hour
+    pub open: bool
+}
+
+pub fn Hour.noon() -> Hour { Hour { time: 6000.0, day: 0, age: 0.0, wet: 0.0 } }
+
+pub fn Hour.read(v: std.json.Value) -> Hour {
+    let time = number_of(v, "time", 6000.0)
+    Hour {
+        time: std.f32.rem_euclid(time, DAY_LONG)
+        day: std.num.max(whole_of(v, "day", 0), 0)
+        age: f64_of(v, "age", 0.0)
+        wet: std.f32.clamp(number_of(v, "wet", 0.0), 0.0, 1.0)
+    }
+}
+
+fn tone(color: u32) -> Point {
+    point(((color >> 16) & 255).to_f32(), ((color >> 8) & 255).to_f32(), (color & 255).to_f32()).times(1.0 / 255.0)
+}
+
+@inline
+pub fn inked(p: Point) -> u32 { packed(channel(p.x), channel(p.y), channel(p.z), 255) }
+
+fn Hour.day_share(h: Hour, dawn: f32, dusk: f32, night: f32, morning: f32) -> f32 {
+    let t = if h.time < dawn { h.time + DAY_LONG } else { h.time }
+    if t <= dusk { 1.0 } else if t < night { (night - t) / (night - dusk) } else if t <= morning { 0.0 } else {
+        std.f32.min((t - morning) / (dawn + DAY_LONG - morning), 1.0)
+    }
+}
+
+fn Hour.sun_turn(h: Hour) -> f32 {
+    let turn = std.f32.rem_euclid(h.time / DAY_LONG - 0.25, 1.0)
+    let eased = 0.5 - std.f32.cos(turn * PI) / 2.0
+    (turn + (eased - turn) / 3.0) * 2.0 * PI
+}
+
+fn grayed(p: Point, bright: f32, share: f32) -> Point {
+    let gray = p.dot(point(0.3, 0.59, 0.11)) * bright
+    p.toward(point(gray, gray, gray), share)
+}
+
+pub fn has_sky(dimension: str) -> bool { dimension != "the_nether" && dimension != "the_end" }
+
+pub fn Hour.air(h: Hour, dimension: str, shades: Shades) -> Air {
+    let closed = match dimension {
+        "the_nether" => shades.fog ?? EMBER
+        "the_end" => VOID
+        _ => 0u32
+    }
+    let open = has_sky(dimension)
+    let (sine, cosine) = std.f32.sin_cos(h.sun_turn())
+    let sun = point(-sine, cosine, 0.0)
+    if !open {
+        let flat = tone(closed)
+        return Air {
+            zenith: flat
+            horizon: flat
+            glow: flat
+            glowing: 0.0
+            sun
+            stars: 0.0
+            clouds: flat
+            hour: h
+            open
+        }
+    }
+    let share = h.day_share(133.0, 11867.0, 13670.0, 22330.0)
+    let low = std.f32.clamp(cosine / 0.4, -1.0, 1.0) * 0.5 + 0.5
+    let near = 1.0 - (1.0 - std.f32.sin(low * PI)) * 0.99
+    let haze = tone(shades.fog ?? HORIZON).tinted(tone(HORIZON_AT_NIGHT).toward(WHOLE, share))
+    Air {
+        zenith: grayed(tone(shades.sky ?? ZENITH).times(share), 0.6, h.wet * 0.75)
+        horizon: haze.tinted(WHOLE.toward(point(0.5, 0.5, 0.6), h.wet))
+        glow: point(low * 0.3 + 0.7, low * low * 0.7 + 0.2, 0.2)
+        glowing: if std.f32.abs(cosine) > 0.4 { 0.0 } else { near * near * (1.0 - h.wet) }
+        sun
+        stars: (1.0 - h.day_share(627.0, 11373.0, 13228.0, 22772.0)) * STAR_POWER * (1.0 - h.wet)
+        clouds: grayed(tone(CLOUDS_AT_NIGHT).toward(WHOLE, share), 0.6, h.wet * 0.95)
+        hour: h
+        open
+    }
+}
+
+pub fn Air.toward(a: Air, ahead: Point, range: f32) -> Air {
+    if !a.open { return a }
+    let facing = std.f32.max(ahead.x * (if a.sun.x < 0.0 { -1.0 } else { 1.0 }), 0.0)
+    let warm = a.horizon.toward(a.glow, facing * a.glowing)
+    let near = std.f32.min(0.25 + 0.75 * range / HAZE_REACH, 1.0)
+    Air { horizon: warm.toward(a.zenith, 1.0 - near.sqrt().sqrt()), ..a }
+}
+
+fn curved(level: f32) -> f32 { level / (4.0 - 3.0 * level) }
+
+pub fn Hour.lamps(h: Hour, dimension: str) -> Lamps {
+    let share = h.day_share(730.0, 11270.0, 13140.0, 22860.0)
+    let ambient = tone(match dimension {
+        "the_nether" => 0x302821u32
+        "the_end" => 0x3f473f
+        _ => 0x0a0a0a
+    })
+    let power = if has_sky(dimension) { (NIGHT_SKY_POWER + (1.0 - NIGHT_SKY_POWER) * share) * (1.0 - h.wet * 0.3125) } else { 0.0 }
+    let above = tone(MOONLIGHT).toward(WHOLE, share).times(power)
+    let table: Vec<Point> = Vec.with_capacity(STEPS_OF_LIGHT * STEPS_OF_LIGHT)
+    let most = (STEPS_OF_LIGHT - 1).to_f32()
+    for sky in 0..STEPS_OF_LIGHT {
+        for block in 0..STEPS_OF_LIGHT {
+            let level = block.to_f32() / most
+            let off = 2.0 * level - 1.0
+            let torch = tone(TORCHLIGHT).toward(WHOLE, 0.9 * off * off).times(curved(level) * TORCH_POWER)
+            table.push(brightened(ambient.plus(above.times(curved(sky.to_f32() / most))).plus(torch)))
+        }
+    }
+    Lamps { table }
+}
+
+fn brightened(p: Point) -> Point {
+    let lit = point(std.f32.min(p.x, 1.0), std.f32.min(p.y, 1.0), std.f32.min(p.z, 1.0))
+    let most = std.f32.max(lit.x, std.f32.max(lit.y, lit.z))
+    if most <= 0.0 { return lit }
+    let left = (1.0 - most) * (1.0 - most)
+    lit.times((1.0 - left * left) / most)
+}
+
+@inline
+pub fn Lamps.at(l: Lamps, block: u8, sky: u8) -> Point {
+    if block == EMISSIVE { WHOLE } else { l.table[sky.to_u64() * STEPS_OF_LIGHT + block.to_u64()] }
+}
+
+pub fn Lamps.of(l: Lamps, light: u8) -> Point { l.at((light & 15) * 4, (light >> 4) * 4) }
+
+fn disc(packs: Packs, name: str) -> Option<Disc> {
+    let .Some(bytes) = packs.read("assets/minecraft/textures/environment/$name.png") else { return .None }
+    let .Some((w, h, px)) = pixels_of(bytes) else { return .None }
+    .Some(Disc { w, h, left: 0, top: 0, side: w, px: move px })
+}
+
+pub fn Heavens.open(packs: Packs) -> Heavens {
+    let sun = disc(packs, "celestial/sun")
+    if sun.is_none() { sun = disc(packs, "sun") }
+    let moons: Vec<Disc> = []
+    for phase in PHASES {
+        if disc(packs, "celestial/moon/$phase") is .Some(one) { moons.push(move one) }
+    }
+    if moons.is_empty() {
+        for i in 0..SHEET_ACROSS * SHEET_DOWN {
+            let .Some(sheet) = disc(packs, "moon_phases") else { break }
+            let side = sheet.w / SHEET_ACROSS
+            moons.push(Disc { left: i % SHEET_ACROSS * side, top: i / SHEET_ACROSS * side, side, ..sheet })
+        }
+    }
+    Heavens { sun, moons, clouds: disc(packs, "clouds") }
+}
+
+@inline
+fn Disc.shine(d: Disc, o: Orb, way: Point) -> Point {
+    let dark = point(0.0, 0.0, 0.0)
+    let ahead = way.dot(o.way)
+    if ahead <= 0.0 { return dark }
+    let across = way.z / ahead / o.size
+    let along = way.dot(o.along) / ahead / o.size
+    if std.f32.abs(across) >= 1.0 || std.f32.abs(along) >= 1.0 { return dark }
+    let side = d.side.to_f32()
+    let x = d.left + std.num.min(((across * 0.5 + 0.5) * side).to_u64(), d.side - 1)
+    let y = d.top + std.num.min(((along * 0.5 + 0.5) * side).to_u64(), d.side - 1)
+    let c = d.px[std.num.min(y * d.w + x, d.px.len() - 1)]
+    let alpha = (c >> 24).to_f32() / 255.0
+    tone(rgb(c & 255, (c >> 8) & 255, (c >> 16) & 255)).times(alpha * o.share)
+}
+
+fn Air.base(a: Air, way: Point) -> Point {
+    let share = if way.y <= 0.0 { 1.0 } else { std.f32.min(1.0 / (HAZE_REACH * way.y), 1.0) }
+    let out = a.zenith.toward(a.horizon, share)
+    if a.glowing <= 0.0 { return out }
+    let flat = std.f32.max((way.x * way.x + way.z * way.z).sqrt(), 0.001)
+    let facing = way.x / flat * (if a.sun.x < 0.0 { -1.0 } else { 1.0 })
+    if facing <= 0.0 { return out }
+    let rise = std.f32.abs(way.y) / flat / (GLOW_RISE * facing)
+    if rise >= 1.0 { return out }
+    out.toward(a.glow, a.glowing * (1.0 - std.f32.acos(facing) / QUARTER) * (1.0 - rise))
+}
+
+@overflow(wrap)
+fn shuffled(n: u32) -> u32 {
+    let a = (n ^ (n >> 16)) * 0x45d9f3b
+    let b = (a ^ (a >> 16)) * 0x45d9f3b
+    b ^ (b >> 16)
+}
+
+fn chance(n: u32) -> f32 { (shuffled(n) & 0xffff).to_f32() / 65535.0 }
+
+fn Air.star(a: Air, i: u32) -> Point {
+    let up = chance(i * 3 + 1) * 2.0 - 1.0
+    let flat = std.f32.max(1.0 - up * up, 0.0).sqrt()
+    let (sine, cosine) = std.f32.sin_cos(chance(i * 3 + 2) * 2.0 * PI)
+    let x = flat * sine
+    point(x * a.sun.y + up * a.sun.x, up * a.sun.y - x * a.sun.x, flat * cosine)
+}
+
+fn Air.starry(a: Air, l: Lens, mut canvas: Canvas) {
+    let color = inked(WHOLE.times(a.stars))
+    for i in 0..STARS {
+        let size = 0.0015 + chance(i * 3 + 3) * 0.001
+        let .Some((x, y, wide)) = l.dot_at(a.star(i), size) else { continue }
+        for dy in 0..wide {
+            for dx in 0..wide {
+                if x + dx < canvas.w && y + dy < canvas.h { canvas.px[(y + dy) * canvas.w + x + dx] = color }
+            }
+        }
+    }
+}
+
+fn Disc.cloud(d: Disc, x: f32, z: f32) -> bool {
+    let col = std.f32.rem_euclid(std.f32.floor(x / CLOUD_CELL), d.w.to_f32()).to_u64()
+    let row = std.f32.rem_euclid(std.f32.floor(z / CLOUD_CELL), d.h.to_f32()).to_u64()
+    (d.px[std.num.min(row * d.w + col, d.px.len() - 1)] >> 24) > 9
+}
+
+pub fn Heavens.paint(s: Heavens, a: Air, l: Lens, mut canvas: Canvas) needs { std.tasks.Tasks } {
+    if !a.open { return }
+    if a.stars > 0.0 { a.starry(l, mut canvas) }
+    let w = canvas.w
+    let clear = 1.0 - a.hour.wet
+    let along = point(a.sun.y, -a.sun.x, 0.0)
+    let sun = Orb { way: a.sun, along, size: SUN_SIZE, share: clear }
+    let moon = Orb { way: a.sun.times(-1.0), along: along.times(-1.0), size: MOON_SIZE, share: clear }
+    let phase = (a.hour.day % 8).to_u64()
+    let round = if s.clouds is .Some(sheet) { sheet.w.to_f64() * CLOUD_CELL.to_f64() } else { 1.0f64 }
+    let over = (CLOUD_HEIGHT - l.eye.y).to_f32()
+    let from_x = std.f64.rem_euclid(l.eye.x + a.hour.age * CLOUD_DRIFT, round).to_f32()
+    let from_z = std.f64.rem_euclid(l.eye.z + CLOUD_SHIFT, round).to_f32()
+    let cloth = if over > 0.0 { a.clouds.times(CLOUD_BELLY) } else { a.clouds }
+    std.tasks.par_for_chunks_mut(mut canvas.px, w) { row, mut line =>
+        for col in 0..w {
+            let way = l.way(col, row)
+            let star = (line[col] & 255).to_f32() / 255.0
+            let c = a.base(way)
+            if way.y > 0.0 { c = c.plus(point(star, star, star)) }
+            if s.sun is .Some(d) { c = c.plus(d.shine(sun, way)) }
+            if phase < s.moons.len() { c = c.plus(s.moons[phase].shine(moon, way)) }
+            if s.clouds is .Some(d) && way.y * over > 0.0 {
+                let far = over / way.y
+                let left = 1.0 - far / CLOUD_REACH
+                if left > 0.0 && d.cloud(from_x + way.x * far, from_z + way.z * far) {
+                    c = c.toward(cloth, CLOUD_ALPHA * std.f32.min(left * 2.0, 1.0))
+                }
+            }
+            line[col] = inked(c)
+        }
+    }
+}

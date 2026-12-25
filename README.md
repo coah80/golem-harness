@@ -191,9 +191,10 @@ the air connected to the bot's own body: a sealed cavern's contents are as invis
 **`/snapshot` — the camera.** A real PNG drawn from the game's own models and textures, which the model
 reads as an image. Historically its hardest, least-trusted sense — until the day it became a telescope: the
 camera renders far beyond the 48-block ray range, so horizon photography from a self-built pillar is how
-the bot scouts distant terrain. It can also step outside the body (`back=5`) to show the bot itself. Its
-known artifacts (creatures from mods render as plain boxes, limbs do not swing while walking) are
-documented, because a witness should know its own instrument.
+the bot scouts distant terrain. It is lit the way the game is lit at its `Bright` setting: torches, dark
+caves, day and night, sun, moon and clouds. It can also step outside the body (`back=5`) to show the bot
+itself. Its known artifacts (creatures from mods render as plain boxes, swimming and attacking are not
+shown) are documented, because a witness should know its own instrument.
 
 ## How the model remembers
 
@@ -327,9 +328,9 @@ this project is unaffiliated fan tooling in the long mineflayer tradition.
   before the drill, or two systems fight for the legs). Residual: a door whose panel sits parallel to
   the walk corridor leaves centimeters of clearance, and the drill aims for cell center; it recovers,
   but sticks briefly. Free-band aiming is queued.
-- **The camera draws the game's own models, not every movement** — walking, swimming and swinging arms
-  stay still, and creatures from mods render as plain boxes. The text senses are the authority; the camera
-  is a witness with known biases.
+- **The camera draws the game's own models, not every movement** — legs and arms swing while walking, but
+  swimming and attacking stay still, and creatures from mods render as plain boxes. The text senses are the
+  authority; the camera is a witness with known biases.
 - **The combat layer now obeys the same fairness gate as the eyes** — the threat watcher and the
   proximity alarm both require shared connected air (sealed hostiles may be *heard*, never tracked),
   with one honest exception: an attacker that has landed a hit on the bot announced itself through

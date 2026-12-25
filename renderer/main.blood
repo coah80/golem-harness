@@ -39,6 +39,7 @@ fn Desk.heard(mut d: Desk, m: Message) needs { std.sys.Fs, std.sys.Stdio, std.sy
     }
     if d.stages.is_empty() { return }
     d.settled = false
+    d.stages[0].clock = std.sys.Clock.now()
     d.stages[0].take(task, m)
 }
 
@@ -53,6 +54,9 @@ fn Stage.take(mut s: Stage, task: str, m: Message) needs { std.sys.Stdio } {
         "moved" => s.move_all(m.head)
         "sight" => s.look(m.head)
         "scene" => s.scene(m.head)
+        "hour" => s.hour(m.head)
+        "light" => s.relight(m.head, m.body)
+        "stirred" => s.relight_around(m.head)
         "arriving" => s.expect(flag_of(m.head, "more"))
         "picture" => {
             let w = std.num.max(whole_of(m.head, "width", 1), 1).to_u64()
@@ -89,6 +93,7 @@ fn Desk.answer(mut d: Desk, v: std.json.Value) needs { std.sys.Stdio, std.sys.Cl
     let sharp = flag_of(v, "sharp")
     d.stages[0].drift(if flag_of(v, "smooth") { (start - d.drawn).to_f32() / SECOND } else { 0.0 })
     d.drawn = start
+    d.stages[0].clock = start
     let own = d.stages[0].sight()
     let outside = v.get_view("outside")
     let eye = if outside is .Some(place) { own.stepped_back(place) } else { own }

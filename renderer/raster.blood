@@ -7,7 +7,7 @@ const FAINT: u32 = 5
 const TINIEST: f32 = 1.0e-6
 
 @derive(Copy)
-pub struct Corner { pub x: f32, pub y: f32, pub near: f32, pub u: f32, pub v: f32, pub light: f32 }
+pub struct Corner { pub x: f32, pub y: f32, pub near: f32, pub u: f32, pub v: f32, pub light: Point }
 
 @derive(Copy)
 struct Slope { from: f32, to: f32, x: f32, step: f32 }
@@ -21,7 +21,9 @@ pub struct Tri {
     near: Plane
     u: Plane
     v: Plane
-    light: Plane
+    warm: Plane
+    mild: Plane
+    cold: Plane
     pub top: i32
     pub bottom: i32
     picture: u32
@@ -41,8 +43,8 @@ pub fn Canvas.new(w: u64, h: u64, color: u32) -> Canvas { Canvas { w, h, px: Vec
 @inline
 fn snapped(v: f32) -> f32 { std.f32.floor(v * GRID + 0.5) / GRID }
 
-pub fn Corner.new(x: f32, y: f32, near: f32, u: f32, v: f32, light: f32) -> Corner {
-    Corner { x: snapped(x), y: snapped(y), near, u: u * near, v: v * near, light: light * near }
+pub fn Corner.new(x: f32, y: f32, near: f32, u: f32, v: f32, light: Point) -> Corner {
+    Corner { x: snapped(x), y: snapped(y), near, u: u * near, v: v * near, light: light.times(near) }
 }
 
 @inline
@@ -80,7 +82,9 @@ pub fn tri(a: Corner, b: Corner, c: Corner, picture: u32, level: u32, color: u32
         near: plane(a, b, c, det, a.near, b.near, c.near)
         u: plane(a, b, c, det, a.u, b.u, c.u)
         v: plane(a, b, c, det, a.v, b.v, c.v)
-        light: plane(a, b, c, det, a.light, b.light, c.light)
+        warm: plane(a, b, c, det, a.light.x, b.light.x, c.light.x)
+        mild: plane(a, b, c, det, a.light.y, b.light.y, c.light.y)
+        cold: plane(a, b, c, det, a.light.z, b.light.z, c.light.z)
         top: first
         bottom: last
         picture
@@ -156,7 +160,9 @@ pub fn Tri.fill(t: Tri, p: Picture, clear: bool, haze: Haze, w: u64, first_row: 
         let near = t.near.on(cx, cy)
         let u = t.u.on(cx, cy)
         let v = t.v.on(cx, cy)
-        let light = t.light.on(cx, cy)
+        let warm = t.warm.on(cx, cy)
+        let mild = t.mild.on(cx, cy)
+        let cold = t.cold.on(cx, cy)
         for at in row + from.to_u64()..row + to.to_u64() {
             if near >= depth[at] {
                 let far = 1.0 / near
@@ -165,10 +171,10 @@ pub fn Tri.fill(t: Tri, p: Picture, clear: bool, haze: Haze, w: u64, first_row: 
                 let texel = p.px[level.from + ty * level.w + tx]
                 let alpha = texel >> 24
                 if alpha >= least {
-                    let shine = (light * far * 256.0).to_u32()
-                    let r = ((((texel & 255) * t.red) >> 8) * shine) >> 8
-                    let g = (((((texel >> 8) & 255) * t.green) >> 8) * shine) >> 8
-                    let b = (((((texel >> 16) & 255) * t.blue) >> 8) * shine) >> 8
+                    let bright = far * 256.0
+                    let r = ((((texel & 255) * t.red) >> 8) * (warm * bright).to_u32()) >> 8
+                    let g = (((((texel >> 8) & 255) * t.green) >> 8) * (mild * bright).to_u32()) >> 8
+                    let b = (((((texel >> 16) & 255) * t.blue) >> 8) * (cold * bright).to_u32()) >> 8
                     let c = packed(std.num.min(r, 255), std.num.min(g, 255), std.num.min(b, 255), 255)
                     if far > haze.start { c = hazed(c, haze.color, std.f32.min((far - haze.start) * haze_by, 1.0)) }
                     if clear {
@@ -182,7 +188,9 @@ pub fn Tri.fill(t: Tri, p: Picture, clear: bool, haze: Haze, w: u64, first_row: 
             near += t.near.by_x
             u += t.u.by_x
             v += t.v.by_x
-            light += t.light.by_x
+            warm += t.warm.by_x
+            mild += t.mild.by_x
+            cold += t.cold.by_x
         }
     }
 }

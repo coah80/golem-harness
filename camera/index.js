@@ -13,6 +13,7 @@ const { isBaby } = require('../versions/traits')
 const LOOK_EVERY = 50
 const THINGS_EVERY = 100
 const TILES_EVERY = 1000
+const SKY_EVERY = 1000
 const LINGER = 30000
 const FIRST_PATIENCE = 20000
 const PATIENCE = 4000
@@ -47,6 +48,9 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
     tell({ do: 'sight', x, y, z, yaw, pitch, eyes: eyeHeight || EYES })
   }
 
+  const watchSky = () =>
+    tell({ do: 'hour', time: bot.time.timeOfDay, day: bot.time.day, age: bot.time.age, wet: bot.rainState })
+
   const sleep = () => {
     timers.forEach(clearInterval)
     timers = []
@@ -70,7 +74,8 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
     const views = [
       [lookAround, LOOK_EVERY],
       [things.creatures, THINGS_EVERY],
-      [things.tiles, TILES_EVERY]
+      [things.tiles, TILES_EVERY],
+      [watchSky, SKY_EVERY]
     ]
     for (const [work] of views) guarded(work)()
     terrain.open()

@@ -1,0 +1,134 @@
+namespace lens
+
+const BLIND: u8 = 15
+const FULL_LIGHT: u8 = 15
+const ALWAYS: [(str, u8); 40] = [
+    ("lava", 15), ("fire", 15), ("glowstone", 15), ("jack_o_lantern", 15), ("lava_cauldron", 15), ("end_portal", 15),
+    ("beacon", 15), ("sea_lantern", 15), ("end_gateway", 15), ("conduit", 15), ("lantern", 15), ("shroomlight", 15),
+    ("ochre_froglight", 15), ("verdant_froglight", 15), ("pearlescent_froglight", 15), ("torch", 14), ("wall_torch", 14),
+    ("copper_torch", 14), ("copper_wall_torch", 14), ("end_rod", 14), ("nether_portal", 11), ("soul_fire", 10),
+    ("soul_torch", 10), ("soul_wall_torch", 10), ("soul_lantern", 10), ("crying_obsidian", 10), ("enchanting_table", 7),
+    ("ender_chest", 7), ("sculk_catalyst", 6), ("vault", 6), ("amethyst_cluster", 5), ("large_amethyst_bud", 4),
+    ("magma_block", 3), ("medium_amethyst_bud", 2), ("firefly_bush", 2), ("small_amethyst_bud", 1), ("brown_mushroom", 1),
+    ("brewing_stand", 1), ("dragon_egg", 1), ("end_portal_frame", 1)
+]
+const WHEN_LIT: [(str, u8); 10] = [
+    ("campfire", 15), ("redstone_lamp", 15), ("furnace", 13), ("blast_furnace", 13), ("smoker", 13), ("soul_campfire", 10),
+    ("redstone_ore", 9), ("deepslate_redstone_ore", 9), ("redstone_torch", 7), ("redstone_wall_torch", 7)
+]
+const MURKY: [str; 8] = ["ice", "frosted_ice", "cobweb", "slime_block", "honey_block", "spawner", "trial_spawner", "powder_snow"]
+const BULBS: [(str, u8); 3] = [("oxidized", 4), ("weathered", 8), ("exposed", 12)]
+const ANCHOR: [u8; 5] = [0, 3, 7, 11, 15]
+
+@derive(Copy)
+struct Drop { at: Spotted, level: u8, source: bool }
+
+fn level_in(list: [(str, u8)], name: str) -> Option<u8> {
+    for one in list {
+        if one.0 == name { return .Some(one.1) }
+    }
+    .None
+}
+
+pub fn glow_of(id: str, props: Props) -> u8 {
+    let name = named(id).path
+    if level_in(ALWAYS, name) is .Some(level) { return level }
+    let lit = props.is("lit", "true")
+    if level_in(WHEN_LIT, name) is .Some(level) { return if lit { level } else { 0 } }
+    if name.ends_with("copper_lantern") { return FULL_LIGHT }
+    if name.ends_with("copper_bulb") {
+        if !lit { return 0 }
+        for one in BULBS {
+            if name.contains(one.0) { return one.1 }
+        }
+        return FULL_LIGHT
+    }
+    if name.ends_with("candle") { return if lit { (std.num.min(props.number("candles"), 4) * 3).to_u8() } else { 0 } }
+    if name.ends_with("candle_cake") { return if lit { 3 } else { 0 } }
+    match name {
+        "light" => std.num.min(props.number("level"), 15).to_u8()
+        "sea_pickle" => if props.is("waterlogged", "true") { (props.number("pickles") * 3 + 3).to_u8() } else { 0 }
+        "respawn_anchor" => ANCHOR[std.num.min(props.number("charges"), 4).to_u64()]
+        "cave_vines" | "cave_vines_plant" => if props.is("berries", "true") { 14 } else { 0 }
+        "glow_lichen" => if props.values.contains("true") { 7 } else { 0 }
+        _ => 0
+    }
+}
+
+pub fn murk_of(id: str, blocked: bool, soft: bool) -> u8 {
+    let name = named(id).path
+    if blocked || name == "tinted_glass" { return BLIND }
+    if soft || listed(MURKY, name) || name.ends_with("shulker_box") { 1 } else { 0 }
+}
+
+@inline
+fn Block.shuts(b: Block, side: u8) -> bool { b.murk < BLIND && b.covers & (1u8 << side) != 0 }
+
+pub fn World.lets_same_light(w: World, a: u16, b: u16) -> bool {
+    let one = w.blocks[a.to_u64()]
+    let two = w.blocks[b.to_u64()]
+    one.murk == two.murk && one.glow == two.glow && (one.murk == BLIND || one.covers == two.covers)
+}
+
+fn beside(at: Spotted, side: u8) -> Spotted {
+    let n = normal_of(side)
+    Spotted { x: at.x + n.x.to_i32(), y: at.y + n.y.to_i32(), z: at.z + n.z.to_i32() }
+}
+
+fn World.level(w: World, at: Spotted, sky: bool) -> u8 {
+    let light = w.light(at.x, at.y, at.z)
+    if sky { light >> 4 } else { light & 15 }
+}
+
+fn World.glow_at(w: World, at: Spotted, sky: bool) -> u8 {
+    if sky { 0 } else { w.blocks[w.local_at(at).to_u64()].glow }
+}
+
+fn World.dye(mut w: World, at: Spotted, sky: bool, level: u8, mut seen: Vec<Spotted>) {
+    let light = w.light(at.x, at.y, at.z)
+    if w.set_light(at, if sky { light & 15 | level << 4 } else { light & 0xf0 | level }) { seen.push(at) }
+}
+
+fn World.passed(w: World, from: Drop, to: Spotted, side: u8, sky: bool) -> u8 {
+    let there = w.blocks[w.local_at(to).to_u64()]
+    if there.murk == BLIND || there.shuts(opposite(side)) || w.blocks[w.local_at(from.at).to_u64()].shuts(side) { return 0 }
+    if sky && side == DOWN && from.level == FULL_LIGHT && there.murk == 0 { return FULL_LIGHT }
+    let lost = std.num.max(there.murk, 1)
+    if from.level > lost { from.level - lost } else { 0 }
+}
+
+pub fn World.reflow(mut w: World, at: Spotted, sky: bool, mut seen: Vec<Spotted>) {
+    let fading: Vec<Drop> = [Drop { at, level: w.level(at, sky), source: false }]
+    let rising: Vec<Drop> = [Drop { at, level: w.glow_at(at, sky), source: true }]
+    w.dye(at, sky, 0, mut seen)
+    let i: u64 = 0
+    while i < fading.len() {
+        let from = fading[i]
+        i += 1
+        for side in 0u8..6 {
+            let to = beside(from.at, side)
+            let have = w.level(to, sky)
+            if have == 0 || !w.columns.contains(column_key(to.x >> 4, to.z >> 4)) { continue }
+            let falls = have < from.level || (sky && side == DOWN && from.level == FULL_LIGHT)
+            rising.push(Drop { at: to, level: if falls { w.glow_at(to, sky) } else { have }, source: falls })
+            if !falls { continue }
+            fading.push(Drop { at: to, level: have, source: false })
+            w.dye(to, sky, 0, mut seen)
+        }
+    }
+    i = 0
+    while i < rising.len() {
+        let from = rising[i]
+        i += 1
+        let have = w.level(from.at, sky)
+        if from.level == 0 || from.level < have || (from.level > have && !from.source) { continue }
+        if from.level > have { w.dye(from.at, sky, from.level, mut seen) }
+        for side in 0u8..6 {
+            let to = beside(from.at, side)
+            let next = w.passed(from, to, side, sky)
+            if next <= w.level(to, sky) { continue }
+            w.dye(to, sky, next, mut seen)
+            rising.push(Drop { at: to, level: next, source: false })
+        }
+    }
+}
