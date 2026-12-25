@@ -3300,6 +3300,12 @@ async function hopOut (dest) {
     await bot.waitForTicks(6)
   }
 }
+async function dropDown (dest, range, wanted) {
+  const usual = considerateMoves.maxDropDown
+  considerateMoves.maxDropDown = Math.max(usual, Math.min(8, usual + Math.floor((bot.health - 10) / 2)))
+  try { return await stagedGoto(dest, range, { wanted }) } finally { considerateMoves.maxDropDown = usual }
+}
+
 async function persistentGoto (dest, range, wanted) {
   const deadline = Date.now() + 40000
   await getOut()
@@ -3315,6 +3321,7 @@ async function persistentGoto (dest, range, wanted) {
     const climb = await climbLadder()
     if (climb && climb.climbed && wanted()) r = await stagedGoto(dest, range, { wanted })
   }
+  if (!r.arrived && wanted() && dest.y < bot.entity.position.y && /did not move/.test(r.reason || '')) r = await dropDown(dest, range, wanted)
   return r
 }
 app.get('/goto', async (req, res) => {
