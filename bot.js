@@ -3786,6 +3786,7 @@ app.get('/chest', async (req, res) => {
     ok(res, { at: round(cb.position), items })
   } catch (e) { err(res, e) }
 })
+const SMITHING_LAYOUT = { inventoryStart: 4, inventoryEnd: 40, hotbarStart: 31, craftingResultSlot: 3 }
 app.get('/smith', async (req, res) => {
   let table
   try {
@@ -3796,6 +3797,7 @@ app.get('/smith', async (req, res) => {
     if (!block) return err(res, new Error('no smithing table within 16'))
     await bot.pathfinder.goto(new goals.GoalNear(block.position.x, block.position.y, block.position.z, 2))
     table = await bot.openBlock(block)
+    Object.assign(table, SMITHING_LAYOUT)
     for (const [cell, name] of [template, item, addition].entries()) {
       const from = table.slots.findIndex((i, slot) => slot > 3 && i && i.name === name)
       if (from < 0) throw new Error(`no ${name} in my bag`)
@@ -5540,7 +5542,7 @@ async function nudgeInto (target, climbing, timeoutMs = 3000) {
       if (!climbing) bot.setControlState('forward', !inColumn)
     }
   } finally { bot.setControlState('forward', false); bot.setControlState('jump', false) }
-  await new Promise(r => setTimeout(r, 250))   // let physics settle (land + shed momentum), then verify
+  await new Promise(r => setTimeout(r, climbing ? 250 : 120))   // let physics settle (land + shed momentum), then verify
   const p = bot.entity.position.floored()
   return (p.x === target.x && p.z === target.z && Math.abs(p.y - target.y) <= 1)
 }
