@@ -1600,6 +1600,17 @@ async function mealBreak () {
   if (food) meal = eatMeal(food).finally(() => { meal = null })
   if (meal) await meal
 }
+function teachDyeing ({ itemsByName, recipes }) {
+  const colors = Object.keys(itemsByName).filter(n => n.endsWith('_dye')).map(n => n.slice(0, -'_dye'.length))
+  for (const kind of ['wool', 'carpet', 'bed']) {
+    for (const color of colors) {
+      const { id } = itemsByName[`${color}_${kind}`]
+      const others = colors.filter(c => c !== color).map(c => itemsByName[`${c}_${kind}`].id)
+      const dyed = others.map(other => ({ ingredients: [itemsByName[`${color}_dye`].id, other], result: { id, count: 1 } }))
+      recipes[id] = [...recipes[id].filter(r => r.ingredients?.length !== 2), ...dyed]
+    }
+  }
+}
 let plainEquip = null
 const SLOW_DIG_MS = 6000
 bot.once('spawn', () => {
@@ -1617,6 +1628,7 @@ bot.once('spawn', () => {
     await bot.lookAt(position, true)
     await bot.activateEntityAt(entity, position)
   }
+  teachDyeing(bot.registry)
   const { materials } = bot.registry
   materials.incorrect_for_wooden_tool = materials['mineable/pickaxe']
   bot.equip = async (item, destination) => {
