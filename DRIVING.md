@@ -179,6 +179,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/throw`     | `item at`                           | Throw a splash potion or snowball at the nearest `at` (a mob name). |
 | `/spare`     | `name on`                           | Mobs the combat reflex leaves alone. |
 | `/walk`      | `x z seconds jump`                  | Straight walk with no pathfinder. |
+| `/stash`     | `item free`                         | Every container I have opened and what was in it when I closed it, nearest first. `item` is a regex; `free=3` finds ones with room. |
 | `/travel`    | `x z range seconds`                 | Long overland trip; says why it stopped. |
 | `/swim`      | `x y z range seconds` or `up=1`     | Swim, minding breath; `up=1` surfaces. |
 | `/sail`      | `x z seconds` or `off=1`            | Place a boat and row; `off=1` gets out and takes the boat along. |

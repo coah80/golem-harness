@@ -13,6 +13,7 @@ stop.flag
 
 # world-specific memory — YOUR world will grow its own
 seen.json
+stash.json
 waypoints.json
 journal.md
 
