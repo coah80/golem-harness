@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "com.coah.claudelogin.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ConnectionMixin", "ListenerMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

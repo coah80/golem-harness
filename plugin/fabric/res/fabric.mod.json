@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "claudelogin",
+  "version": "2.0.0",
+  "name": "ClaudeLogin",
+  "description": "Lets Claude log in with a key and see modded blocks",
+  "environment": "server",
+  "mixins": ["claudelogin.mixins.json"],
+  "depends": { "minecraft": ">=26.1" }
+}

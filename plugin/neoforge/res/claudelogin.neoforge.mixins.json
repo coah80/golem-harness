@@ -1,0 +1,7 @@
+{
+  "required": false,
+  "package": "com.coah.claudelogin.negotiation",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["NegotiationMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

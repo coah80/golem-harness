@@ -1,5 +1,5 @@
 name: ClaudeLogin
-version: 1.0.0
+version: 2.0.0
 main: com.coah.claudelogin.ClaudeLoginPlugin
-api-version: "26.4"
+api-version: "1.21.11"
 description: Lets Claude log in with a key instead of a Minecraft account
