@@ -2570,8 +2570,8 @@ const ok = (res, data) => {
   res.json(res.req && res.req.query && res.req.query.brief ? debrief(body) : body)
 }
 const err = (res, e) => res.json({ ok: false, error: e.message || String(e) })
-const { getOut } = require('./sail')(app, bot, { ok, err })
-const { surface } = require('./swim')(app, bot, { ok, err })
+const { surface, swim } = require('./swim')(app, bot, { ok, err })
+const { getOut } = require('./sail')(app, bot, { ok, err, swim })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 

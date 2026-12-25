@@ -11,7 +11,7 @@ const BENDS = [0, 12, -12, 25, -25, 40, -40, 60, -60, 85, -85].map(d => d * Math
 const WET = new Set(['water', 'kelp', 'kelp_plant', 'seagrass', 'tall_seagrass', 'bubble_column'])
 const isBoat = e => e && /_(boat|raft)$/.test(e.name || '')
 
-module.exports = (app, bot, { ok, err }) => {
+module.exports = (app, bot, { ok, err, swim }) => {
   const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
   const water = p => WET.has((bot.blockAt(p) || {}).name)
   const input = keys => bot._client.write('player_input', { inputs: { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false, ...keys } })
@@ -97,6 +97,8 @@ module.exports = (app, bot, { ok, err }) => {
     bot.physicsEnabled = true
     for (let i = 0; i < 10 && bot.vehicle; i++) await rest(100)
     if (!isBoat(boat)) return false
+    const blade = bot.inventory.items().find(i => /_sword$/.test(i.name)) || bot.inventory.items().find(i => /_(axe|pickaxe)$/.test(i.name))
+    if (blade) await bot.equip(blade, 'hand')
     for (let i = 0; i < 12 && bot.entities[boat.id]; i++) {
       await bot.lookAt(boat.position.offset(0, 0.3, 0), true)
       bot.attack(boat)
@@ -104,7 +106,8 @@ module.exports = (app, bot, { ok, err }) => {
     }
     await rest(600)
     const drop = bot.nearestEntity(e => e.name === 'item' && e.position.distanceTo(bot.entity.position) < 6)
-    if (drop) await bot.pathfinder.goto(new goals.GoalNear(drop.position.x, drop.position.y, drop.position.z, 0)).catch(() => {})
+    if (drop && water(drop.position)) await swim(drop.position, 0.5, 5)
+    else if (drop) await bot.pathfinder.goto(new goals.GoalNear(drop.position.x, drop.position.y, drop.position.z, 0)).catch(() => {})
     return bot.inventory.items().some(i => /_(boat|raft)$/.test(i.name))
   }
 

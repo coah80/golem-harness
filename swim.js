@@ -105,5 +105,5 @@ module.exports = (app, bot, { ok, err }) => {
     }
   })
 
-  return { surface }
+  return { surface, swim }
 }
