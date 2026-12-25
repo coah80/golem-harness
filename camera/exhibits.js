@@ -55,8 +55,9 @@ function itemParts (name, place) {
   return side ? [part(url(`block/${side}`), stamped(whole(4, 1, 5)), place)] : []
 }
 
-function frameParts (entity, item) {
+function frameParts (entity, item, map) {
   const place = hanging(entity.position, entity.metadata[8] ?? FACING.south)
+  if (map) return [part(url('block/birch_planks'), stamped(whole(16, 0, 1)), place), part(map, front(16, 1.05), place)]
   const turn = around('z', -(entity.metadata[10] || 0) * QUARTER / 2, [0, 0, 0])
   return [
     part(url('block/birch_planks'), stamped(whole(12, 0, 1)), place),
@@ -149,6 +150,7 @@ function blockParts (block) {
 }
 
 module.exports = bot => {
+  const maps = require('./maps')(bot._client)
   let drawn = []
   let paintings = []
   bot._client.on('registry_data', ({ id, entries }) => {
@@ -164,11 +166,12 @@ module.exports = bot => {
   const painted = entity => paintings[entity.metadata[9]?.variantId]
   const KINDS = {
     armor_stand: { describe: e => ({ wearing: worn(e) }), parts: e => standParts(e, worn(e)) },
-    item_frame: { describe: e => ({ holds: framed(e)?.name || null }), parts: e => frameParts(e, framed(e)) },
+    item_frame: { describe: e => ({ holds: framed(e)?.name || null }), parts: e => frameParts(e, framed(e), maps.picture(framed(e))) },
     painting: { describe: e => ({ shows: painted(e)?.art }), parts: e => painted(e) ? paintingParts(e, painted(e)) : [] }
   }
   KINDS.glow_item_frame = KINDS.item_frame
 
+  const aboutItem = item => item.name === 'filled_map' ? { map: maps.mapId(item), filled: maps.filled(item) } : {}
   const describe = entity => KINDS[entity.name] ? { id: entity.id, ...KINDS[entity.name].describe(entity) } : {}
 
   let baked = null
@@ -186,5 +189,5 @@ module.exports = bot => {
     for (const exhibit of shown) bot.viewer.draw({ type: 'mesh', ...exhibit })
     drawn = shown.map(exhibit => exhibit.id)
   }
-  return { describe, draw }
+  return { aboutItem, describe, draw }
 }

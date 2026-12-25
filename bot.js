@@ -2661,7 +2661,7 @@ const traits = (i) => {
 }
 app.get('/inventory', (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
-  const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i) }))
+  const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i), ...exhibits.aboutItem(i) }))
   // worn armor (slots 5..8) + offhand (45) never show in items() — report them with durability
   const armorNames = ['head', 'torso', 'legs', 'feet']
   const worn = [5, 6, 7, 8].map((s, idx) => {
@@ -2872,7 +2872,7 @@ app.get('/useon', async (req, res) => {
     if (!ready) return err(res, new Error('not ready'))
     const ename = req.query.name
     const iname = req.query.item
-    const it = bot.inventory.items().find(i => i.name === iname)
+    const it = [bot.heldItem, ...bot.inventory.items()].find(i => i?.name === iname)
     if (!it) return err(res, new Error(`no ${iname} in inventory`))
     const here = bot.entity.position
     const target = Object.values(bot.entities)
@@ -3784,7 +3784,7 @@ function targetChest(q) {
   if (q.x != null && q.y != null && q.z != null) {
     const Vec3 = require('vec3').Vec3
     const b = bot.blockAt(new Vec3(parseInt(q.x), parseInt(q.y), parseInt(q.z)))
-    if (!b || !b.name.includes('chest')) throw new Error(`no chest at ${q.x},${q.y},${q.z} (${b ? b.name : 'unloaded'})`)
+    if (!b || !/chest$|^barrel$/.test(b.name)) throw new Error(`no chest at ${q.x},${q.y},${q.z} (${b ? b.name : 'unloaded'})`)
     return b
   }
   return bot.findBlock({ matching: resolveBlockIds('chest'), maxDistance: 12 })
