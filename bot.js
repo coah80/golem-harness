@@ -377,13 +377,15 @@ function pushChat(from, message, kind) {
   console.log(`[chat] <${from}> ${message}`)
   ssePush({ ch: 'chat', id: chatSeq, from, msg: message, kind })
 }
-bot.on('messagestr', (text, position) => {
+bot.on('messagestr', (text, position, _, sender) => {
   if (position === 'game_info' || !text.trim()) return
   const said = text.match(/^<([^>]+)>\s*([\s\S]*)$/)
   const whispered = text.match(/^\[(\S+) -> me\]\s*([\s\S]*)$/) || text.match(/^(\S+) whispers to you: ([\s\S]*)$/)
-  if (said && said[1] === USERNAME) return
+  const speaker = sender && Object.values(bot.players).find(p => p.uuid === sender)?.username
+  if ((said ? said[1] : speaker) === USERNAME) return
   if (whispered) pushChat(whispered[1], whispered[2], 'whisper')
   else if (said) pushChat(said[1], said[2], 'chat')
+  else if (speaker) pushChat(speaker, text, 'chat')
   else pushChat('server', text, 'system')
 })
 
