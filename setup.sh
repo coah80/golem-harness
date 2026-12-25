@@ -33,6 +33,11 @@ step "Installing the bot"
 $engine run --rm "${as_me[@]}" -v "$root:/golem" -w /golem "$image" \
     bash -c "npm ci --no-fund --no-audit && bash install-viewer.sh"
 
+step "Learning the crafting recipes of Minecraft $minecraft"
+jar=$(ls "$server/versions/$minecraft"/*.jar | head -1)
+$engine run --rm "${as_me[@]}" -v "$root:/golem" -v "$jar:/server.jar:ro" "$image" \
+    node /golem/tools/learn-recipes.js /server.jar
+
 step "Making the login key"
 if [ -s "$root/key" ]; then
     echo "keeping the key that is already here"
