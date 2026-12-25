@@ -1,5 +1,6 @@
 const { FACING, WHITE, box, boxFaces, cuboid, hanging, inCell, moved, part, stamped, standing, uvBox } = require('./meshes')
 const { around, bake, has, painting, unseen, url, QUARTER } = require('./blockmodels')
+const ghastParts = require('./ghast')
 
 const LEATHER = 0xa06540
 const WEARABLE = /^(.+)_(helmet|chestplate|leggings|boots)$/
@@ -164,7 +165,13 @@ module.exports = bot => {
   }
   const worn = entity => (entity.equipment || []).filter(Boolean).map(i => i.name)
   const painted = entity => paintings[entity.metadata[9]?.variantId]
+  const aboutGhast = entity => ({
+    baby: entity.metadata[16] === true,
+    harness: worn(entity).find(name => /_harness$/.test(name)),
+    ridden: bot.vehicle === entity || (entity.passengers || []).length > 0
+  })
   const KINDS = {
+    happy_ghast: { describe: e => aboutGhast(e), parts: e => ghastParts(e, aboutGhast(e)) },
     armor_stand: { describe: e => ({ wearing: worn(e) }), parts: e => standParts(e, worn(e)) },
     item_frame: { describe: e => ({ holds: framed(e)?.name || null }), parts: e => frameParts(e, framed(e), maps.picture(framed(e))) },
     painting: { describe: e => ({ shows: painted(e)?.art }), parts: e => painted(e) ? paintingParts(e, painted(e)) : [] }

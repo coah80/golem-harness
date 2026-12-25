@@ -6,13 +6,14 @@ const { execFileSync } = require('child_process')
 const viewerDir = path.join(__dirname, '..', 'node_modules', 'prismarine-viewer')
 const publicDir = path.join(viewerDir, 'public')
 const MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
-const TEXTURES = ['item', 'block', 'entity/equipment/humanoid', 'entity/equipment/humanoid_leggings', 'entity/armorstand', 'entity/chest', 'painting', 'font']
+const TEXTURES = ['item', 'block', 'entity/equipment/humanoid', 'entity/equipment/humanoid_leggings', 'entity/equipment/happy_ghast_body', 'entity/armorstand', 'entity/ghast', 'entity/chest', 'painting', 'font']
 
 const DRAW_BEAM = 'if("beam"===e.type){const t=new n.Group;for(const[i,r]of[[.2,.9],[.25,.2]]){const o=new n.Mesh(new n.BoxBufferGeometry(2*i,e.height,2*i),new n.MeshBasicMaterial({color:e.color,transparent:!0,opacity:r,depthWrite:r>.5,fog:!1}));o.position.set(e.x,e.y+e.height/2,e.z),t.add(o)}return t}'
 const DRAW_MESH = 'if("mesh"===e.type){const t=new n.Group;for(const i of e.parts){const r=new n.BufferGeometry;r.setAttribute("position",new n.Float32BufferAttribute(i.positions,3)),r.setAttribute("normal",new n.Float32BufferAttribute(i.normals,3)),r.setAttribute("uv",new n.Float32BufferAttribute(i.uvs,2)),r.setIndex(i.indices);const o=new n.MeshLambertMaterial({transparent:!0,alphaTest:.1,color:i.color,side:n.DoubleSide,visible:!1});(new n.TextureLoader).load(i.texture,e=>{e.magFilter=n.NearestFilter,e.minFilter=n.NearestFilter,e.flipY=!1,o.map=e,o.visible=!0,o.needsUpdate=!0}),t.add(new n.Mesh(r,o))}return t}'
 const BOX_GRID = 'if("boxgrid"===e.type)'
-const ENTITY_UPDATE = 'update(e){if(!this.entities[e.id]){const t=function(e,t){if(e.name)try'
-const SHOWN_AS_MESH = 'update(e){if("armor_stand"===e.name||"item_frame"===e.name||"glow_item_frame"===e.name||"painting"===e.name)return;if(!this.entities[e.id]){const t=function(e,t){if(e.name)try'
+const DRAWN_AS_MESH = ['armor_stand', 'item_frame', 'glow_item_frame', 'painting', 'happy_ghast']
+const ENTITY_GUARD = `if(${JSON.stringify(DRAWN_AS_MESH)}.includes(e.name))return;`
+const ENTITY_UPDATE = /(update\(e\)\{)(?:if\([^{}]*?\)return;)?(if\(!this\.entities\[e\.id\]\)\{const t=function\(e,t\)\{if\(e\.name\)try)/
 
 const WOODS = ['planks', 'wood', 'log', 'leaves', 'sapling', 'sign', 'wall_sign', 'hanging_sign', 'wall_hanging_sign', 'pressure_plate', 'trapdoor', 'button', 'stairs', 'slab', 'fence_gate', 'fence', 'door']
 const LOOKALIKES = {
@@ -75,10 +76,8 @@ function patchBundle () {
     if (!bundle.includes(BOX_GRID)) throw new Error('the viewer bundle has no place for new shapes')
     bundle = bundle.replace(BOX_GRID, () => draw + BOX_GRID)
   }
-  if (!bundle.includes(SHOWN_AS_MESH)) {
-    if (!bundle.includes(ENTITY_UPDATE)) throw new Error('the viewer bundle draws entities differently now')
-    bundle = bundle.replace(ENTITY_UPDATE, () => SHOWN_AS_MESH)
-  }
+  if (!ENTITY_UPDATE.test(bundle)) throw new Error('the viewer bundle draws entities differently now')
+  bundle = bundle.replace(ENTITY_UPDATE, (all, start, rest) => start + ENTITY_GUARD + rest)
   fs.writeFileSync(file, bundle)
 }
 
@@ -108,7 +107,7 @@ async function main () {
   if (!process.argv[2]) fs.rmSync(jar)
   patchBundle()
   patchServer()
-  console.log(`viewer extras in: new textures, armour stands, item frames, paintings, beacon beams, ${baked} more blocks`)
+  console.log(`viewer extras in: new textures, armour stands, item frames, paintings, happy ghasts, beacon beams, ${baked} more blocks`)
 }
 
 main().catch(e => { console.error(e.message); process.exit(1) })
