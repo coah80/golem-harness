@@ -1,0 +1,72 @@
+diff --git a/node_modules/mineflayer/lib/plugins/craft.js b/node_modules/mineflayer/lib/plugins/craft.js
+--- a/node_modules/mineflayer/lib/plugins/craft.js
++++ b/node_modules/mineflayer/lib/plugins/craft.js
+@@ -96,6 +96,10 @@
+           (ingredient.metadata != null &&
+             window.selectedItem.metadata !== ingredient.metadata)) {
+           // we are not holding the item we need. click it.
++          if (window.selectedItem) {
++            await bot.putSelectedItemRange(window.inventoryStart, window.inventoryEnd, window, originalSourceSlot)
++            await bot.waitForTicks(2)
++          }
+           const sourceItem = window.findInventoryItem(ingredient.id, ingredient.metadata)
+           if (!sourceItem) throw new Error('missing ingredient')
+           if (originalSourceSlot == null) originalSourceSlot = sourceItem.slot
+@@ -112,6 +116,10 @@
+           (ingredient.metadata != null &&
+             window.selectedItem.metadata !== ingredient.metadata)) {
+           // we are not holding the item we need. click it.
++          if (window.selectedItem) {
++            await bot.putSelectedItemRange(window.inventoryStart, window.inventoryEnd, window, originalSourceSlot)
++            await bot.waitForTicks(2)
++          }
+           const sourceItem = window.findInventoryItem(ingredient.id, ingredient.metadata)
+           if (!sourceItem) throw new Error('missing ingredient')
+           if (originalSourceSlot == null) originalSourceSlot = sourceItem.slot
+diff --git a/node_modules/mineflayer/lib/plugins/entities.js b/node_modules/mineflayer/lib/plugins/entities.js
+--- a/node_modules/mineflayer/lib/plugins/entities.js
++++ b/node_modules/mineflayer/lib/plugins/entities.js
+@@ -464,6 +464,7 @@
+   })
+ 
+   bot._client.on('attach_entity', (packet) => {
++    if (packet.leash !== false) return
+     // attach entity
+     const entity = fetchEntity(packet.entityId)
+     if (packet.vehicleId === -1) {
+@@ -829,6 +830,7 @@
+ 
+   // attaching to a vehicle
+   bot._client.on('attach_entity', (packet) => {
++    if (packet.leash !== false) return
+     const passenger = fetchEntity(packet.entityId)
+     const vehicle = packet.vehicleId === -1 ? null : fetchEntity(packet.vehicleId)
+ 
+diff --git a/node_modules/mineflayer/lib/plugins/inventory.js b/node_modules/mineflayer/lib/plugins/inventory.js
+--- a/node_modules/mineflayer/lib/plugins/inventory.js
++++ b/node_modules/mineflayer/lib/plugins/inventory.js
+@@ -778,9 +778,21 @@
+     lastClosedWindow = null
+     // The title is a chat component whose wire shape depends on the version
+     // (JSON string, or an NBT string/compound); window.title is always a ChatMessage.
+-    bot.currentWindow = windows.createWindow(packet.windowId,
+-      packet.inventoryType, ChatMessage.fromNotch(packet.windowTitle), packet.slotCount)
+-    prepareWindow(bot.currentWindow)
++    const menu = bot.registry.menus?.[packet.inventoryType] ?? packet.inventoryType
++    const open = slotCount => {
++      bot.currentWindow = windows.createWindow(packet.windowId, menu, ChatMessage.fromNotch(packet.windowTitle), slotCount)
++      if (bot.currentWindow) prepareWindow(bot.currentWindow)
++      return bot.currentWindow
++    }
++    const countSlots = ({ windowId, items }) => {
++      if (windowId !== packet.windowId) return
++      bot._client.removeListener('window_items', countSlots)
++      windowItems = { windowId, items }
++      open(Math.max(0, items.length - 36))
++    }
++    if (open(packet.slotCount)) return
++    if (windowItems?.windowId === packet.windowId) countSlots(windowItems)
++    else bot._client.prependListener('window_items', countSlots)
+   })
+   bot._client.on('open_horse_window', (packet) => {
+     // open window

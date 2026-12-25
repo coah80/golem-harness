@@ -1,7 +1,7 @@
 diff --git a/node_modules/prismarine-item/index.js b/node_modules/prismarine-item/index.js
 --- a/node_modules/prismarine-item/index.js
 +++ b/node_modules/prismarine-item/index.js
-@@ -259,7 +259,9 @@
+@@ -297,7 +297,9 @@
        const useStoredEnchantments = registry.supportFeature('booksUseStoredEnchantments') && this.name === 'enchanted_book'
  
        if (this.componentMap?.has('enchantments')) {

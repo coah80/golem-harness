@@ -1,8 +1,7 @@
 const fs = require('fs')
-const path = require('path')
 const { Vec3 } = require('vec3')
 
-const FILE = path.join(__dirname, 'stash.json')
+const FILE = './stash.json'
 const HOLDER = /chest$|^barrel$|shulker_box$|^hopper$|^dispenser$|^dropper$/
 const LEFT_HALF = { north: [-1, 0], east: [0, -1], south: [1, 0], west: [0, 1] }
 

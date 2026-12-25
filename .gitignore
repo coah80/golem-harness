@@ -1,5 +1,4 @@
-# dependencies (patches/ re-applies our fixes via postinstall; the 1.21.11 viewer
-# bundles are a GitHub Release asset — see install-viewer.sh)
+# dependencies (patches/ re-applies our fixes via postinstall)
 node_modules/
 
 # environment / per-session state
@@ -17,14 +16,15 @@ stash.json
 waypoints.json
 journal.md
 
-# crafting recipes read from your own server jar (tools/learn-recipes.js)
-recipes.json
+# game files, skins and the last session
+game/
+renderer/lens
+renderer/.blood/
 
 # camera output
 snapshot.png
 snapshot-crop.png
 map.png
-skin.png
 screenshots/
 
 # local backups
@@ -39,11 +39,5 @@ MIGRATION.md
 npm-install.log
 __pycache__/
 recordings/
-tools/ffmpeg/
 
-# entity-registry: upstream clone + regenerable bulk outputs (report.md IS committed)
-tools/entity-registry/bedrock-samples/
-tools/entity-registry/out/converted.json
-tools/entity-registry/out/merged-entities.json
-tools/viewer-qa/*.png
 plans/

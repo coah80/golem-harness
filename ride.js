@@ -4,13 +4,11 @@ const TICK = 50
 const ADRIFT = 4
 const DEG = Math.PI / 180
 const WATER = /^(water|kelp|kelp_plant|seagrass|tall_seagrass|bubble_column)$/
-const STILL = { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false }
 
 const isWater = block => WATER.test(block.name)
 
-module.exports = bot => {
+module.exports = (bot, wire) => {
   const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const input = keys => bot._client.write('player_input', { inputs: { ...STILL, ...keys } })
 
   bot.once('spawn', () => {
     const walkTicks = bot.waitForTicks
@@ -70,9 +68,9 @@ module.exports = bot => {
   }
 
   async function dismount () {
-    input({ shift: true })
+    wire.steer({ leave: true })
     await rest(200)
-    input({})
+    wire.steer({})
     for (let i = 0; i < 10 && bot.vehicle; i++) await rest(100)
     return !bot.vehicle
   }
@@ -92,7 +90,7 @@ module.exports = bot => {
       const next = step(pushedBack || at, !!pushedBack)
       if (next.why) { why = next.why; break }
       at = ridden = next.at
-      input(next.keys)
+      wire.steer(next.keys)
       bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw: next.yaw, pitch: next.pitch || 0, onGround: next.onGround || false })
       bot.entity.position.set(next.seat.x, next.seat.y, next.seat.z)
       bot.entity.velocity.set(0, 0, 0)
@@ -102,9 +100,9 @@ module.exports = bot => {
     }
     steed.position.update(corrected || at)
     ridden = null
-    input({})
+    wire.steer({})
     return why
   }
 
-  return { isWater, rest, input, hold, saddle, mount, dismount, steer }
+  return { isWater, rest, hold, saddle, mount, dismount, steer }
 }

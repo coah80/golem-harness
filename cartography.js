@@ -37,8 +37,8 @@ module.exports = (app, bot, { ok, err, recount, mapNumber, mapPicture }) => {
     const map = bot.inventory.items().find(item => item.name === 'filled_map' && mapNumber(item) === parseInt(req.query.map))
     const picture = map && mapPicture(map)
     if (!picture) return err(res, new Error(map ? 'nothing drawn on it yet, hold it first' : 'that map is not in my bag'))
-    const file = path.join(__dirname, 'map.png')
-    fs.writeFileSync(file, Buffer.from(picture.split(',')[1], 'base64'))
+    const file = path.join(process.cwd(), 'map.png')
+    fs.writeFileSync(file, picture)
     ok(res, { file: 'map.png' })
   })
 

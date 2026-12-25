@@ -1,7 +1,9 @@
 const { Vec3 } = require('vec3')
+const seatOn = require('./seats')
+const { traitsOf } = require('./versions/traits')
 
-const GHAST = { half: 2, tall: 4, seat: { ahead: 1.7, up: 3.4 }, thrust: 0.05 * 5 / 3 * 3.9 * 0.05, drag: 0.91, turn: 0.08 }
-const NAUTILUS = { half: 0.4375, tall: 0.95, seat: { ahead: 0, up: 0.5 }, thrust: 0.0325 * 0.98, drag: 0.9, turn: 0.5, swims: true }
+const GHAST = { half: 2, tall: 4, thrust: 0.05 * 5 / 3 * 3.9 * 0.05, drag: 0.91, turn: 0.08 }
+const NAUTILUS = { half: 0.4375, tall: 0.95, thrust: 0.0325 * 0.98, drag: 0.9, turn: 0.5, swims: true }
 const STEEDS = { happy_ghast: GHAST, nautilus: NAUTILUS, zombie_nautilus: NAUTILUS }
 const CLOSE = 5
 const FACES = { S: 0, W: 90, N: 180, E: 270 }
@@ -15,7 +17,6 @@ const turnTo = (from, to) => ((to - from + 540) % 360 + 360) % 360 - 180
 const kindOf = e => e && STEEDS[e.name]
 const cruise = steed => steed.thrust / (1 - steed.drag)
 const FULL = [[0, 0, 0, 1, 1, 1]]
-const STAYS_STILL = 18
 const PATIENCE = 3000
 
 module.exports = (app, bot, { ok, err, ride: { isWater, rest, saddle, mount, dismount, steer } }) => {
@@ -49,7 +50,7 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, saddle, mount, dis
     return true
   }
 
-  const seat = at => at.offset(-Math.sin(yaw * DEG) * steed.seat.ahead, steed.seat.up, Math.cos(yaw * DEG) * steed.seat.ahead)
+  const seat = at => seatOn(bot.vehicle, at, Math.PI - yaw * DEG)
   const fits = at => free(at, steed) && free(seat(at), RIDER)
 
   function openWay (at, wish, reach) {
@@ -93,9 +94,9 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, saddle, mount, dis
   const reins = () => {
     let held = 0
     return () => {
-      const { passengers = [], metadata } = bot.vehicle
+      const { passengers = [] } = bot.vehicle
       if (passengers.findIndex(rider => rider.id === bot.entity.id) > 0) return 'somebody else is flying it'
-      if (metadata[STAYS_STILL] !== true) held = 0
+      if (traitsOf(bot, bot.vehicle)('stays_still') !== true) held = 0
       else held = held || Date.now()
       return held && Date.now() - held > PATIENCE ? 'somebody is standing on it' : null
     }

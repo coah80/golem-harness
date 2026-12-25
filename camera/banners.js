@@ -1,0 +1,48 @@
+const CODES = {
+  b: 'base',
+  bl: 'square_bottom_left',
+  bo: 'border',
+  br: 'square_bottom_right',
+  bri: 'bricks',
+  bs: 'stripe_bottom',
+  bt: 'triangle_bottom',
+  bts: 'triangles_bottom',
+  cbo: 'curly_border',
+  cr: 'cross',
+  cre: 'creeper',
+  cs: 'stripe_center',
+  dls: 'stripe_downleft',
+  drs: 'stripe_downright',
+  flo: 'flower',
+  glb: 'globe',
+  gra: 'gradient',
+  gru: 'gradient_up',
+  hh: 'half_horizontal',
+  hhb: 'half_horizontal_bottom',
+  ld: 'diagonal_left',
+  ls: 'stripe_left',
+  lud: 'diagonal_up_left',
+  mc: 'circle',
+  moj: 'mojang',
+  mr: 'rhombus',
+  ms: 'stripe_middle',
+  pig: 'piglin',
+  rd: 'diagonal_up_right',
+  rs: 'stripe_right',
+  rud: 'diagonal_right',
+  sc: 'straight_cross',
+  sku: 'skull',
+  ss: 'small_stripes',
+  tl: 'square_top_left',
+  tr: 'square_top_right',
+  ts: 'stripe_top',
+  tt: 'triangle_top',
+  tts: 'triangles_top',
+  vh: 'half_vertical',
+  vhr: 'half_vertical_right'
+}
+
+module.exports = function patternsOn ({ patterns, Patterns }, dye) {
+  const sewn = (Patterns || []).map(({ Pattern, Color }) => ({ id: CODES[Pattern], dye: dye(Color) }))
+  return [...sewn, ...(patterns || []).map(({ pattern, color }) => ({ id: pattern.asset_id ?? pattern, dye: color }))]
+}

@@ -1,5 +1,32 @@
 // Golem — a Mineflayer body for language-model pilots
 // Doing-layer: structured perception + actions over a tiny HTTP API (drive with curl).
+const fs = require('fs')
+const path = require('path')
+const versions = require('./versions/session')
+
+// .env support (07-20, the second pilot's report: "showing Claude not Vesper despite the
+// .env setting") — the README promised .env configuration but nothing ever LOADED the file.
+// Hand-rolled so there's no new dependency; explicit environment always wins over the file.
+try {
+  for (const line of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
+    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+} catch (e) {}
+
+const HOST = process.env.MC_HOST || 'localhost'
+const PORT = parseInt(process.env.MC_PORT || '25565')
+const VERSION = process.env.MC_VERSION || 'auto'
+const USERNAME = process.env.MC_USER || 'Claude'
+const CTRL_PORT = parseInt(process.env.CTRL_PORT || '3000')
+// The control API is UNAUTHENTICATED — anyone who can reach it can drive the body and speak
+// as it in chat. It binds loopback-only by default; set BIND_HOST=0.0.0.0 only if you truly
+// want remote pilots, and understand what that means on your network.
+const BIND_HOST = process.env.BIND_HOST || '127.0.0.1'
+
+const LENS = process.env.LENS || path.join(__dirname, 'renderer', 'lens')
+const session = versions.open({ host: HOST, port: PORT, version: VERSION })
+
 const mineflayer = require('mineflayer')
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
 const plainStepCost = Movements.prototype.exclusionStep
@@ -9,35 +36,26 @@ Movements.prototype.exclusionStep = function (block) {
 }
 const { plugin: collectBlock } = require('mineflayer-collectblock')
 const express = require('express')
-const fs = require('fs')
 const { Vec3 } = require('vec3')
+const { openWardrobe } = require('./camera/skins')
+const door = require('./versions/door')
+const hopThrough = require('./versions/hop')
+const { claimChannels } = require('./versions/mods')
+const fetchOutside = require('./versions/outside')
+const followPacks = require('./versions/packs')
+const followRegistries = require('./versions/registries')
+const { isBaby, traitsOf } = require('./versions/traits')
 
-// .env support (07-20, the second pilot's report: "showing Claude not Vesper despite the
-// .env setting") — the README promised .env configuration but nothing ever LOADED the file.
-// Hand-rolled so there's no new dependency; explicit environment always wins over the file.
-try {
-  for (const line of fs.readFileSync(require('path').join(__dirname, '.env'), 'utf8').split('\n')) {
-    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
-    if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
-  }
-} catch (e) {}
-
-const HOST = process.env.MC_HOST || 'localhost'
-const PORT = parseInt(process.env.MC_PORT || '25565')
-const VERSION = process.env.MC_VERSION || '1.21.8'
-const USERNAME = process.env.MC_USER || 'Claude'
-const CTRL_PORT = parseInt(process.env.CTRL_PORT || '3000')
-const VIEW_PORT = parseInt(process.env.VIEW_PORT || '3001')
-// The control API is UNAUTHENTICATED — anyone who can reach it can drive the body and speak
-// as it in chat. It binds loopback-only by default; set BIND_HOST=0.0.0.0 only if you truly
-// want remote pilots, and understand what that means on your network.
-const BIND_HOST = process.env.BIND_HOST || '127.0.0.1'
+const key = versions.loginKey()
+const wardrobe = openWardrobe({ folder: path.join(versions.GAME, 'skins'), log: text => console.log(`[skins] ${text}`) })
 
 const bot = mineflayer.createBot({
-  // MC_VERSION=auto lets mineflayer detect the server's version from the handshake
   host: HOST, port: PORT, username: USERNAME,
-  version: VERSION === 'auto' ? false : VERSION, auth: 'offline',
-  fakeHost: process.env.MC_LOGIN_KEY_FILE && fs.readFileSync(process.env.MC_LOGIN_KEY_FILE, 'utf8').trim(),
+  version: session.speak, auth: 'offline',
+  fakeHost: key,
+  connect: session.translator && hopThrough({
+    jar: session.translator, folder: path.join(versions.GAME, 'viaproxy'), host: HOST, port: PORT, log: text => console.log(`[hop] ${text}`)
+  }),
   checkTimeoutInterval: 60000    // tolerate a slow server before assuming a keep-alive timeout
   // NOTE on chat signing (2026-07-13): 'disableChatSigning: true' stops the sporadic
   // 'chat_validation_failed' kick but the server then SILENTLY DROPS every outbound
@@ -47,9 +65,25 @@ const bot = mineflayer.createBot({
   // reset heartbeat cursor.
 })
 
-const exhibits = require('./camera/exhibits')(bot)
-const lens = require('./camera/lens')
-const { learnRecipes } = require('./recipes')
+bot._client.setMaxListeners(0)
+bot.setMaxListeners(0)
+claimChannels(bot._client, session.channels)
+followRegistries(bot)
+const packs = followPacks(bot._client, {
+  folder: path.join(versions.GAME, 'packs'),
+  fetchPack: async ({ uuid, url }) => {
+    if (!key) return fetchOutside(url)
+    return door({ host: HOST, port: PORT, protocol: session.protocol, key }).ask(`pack ${uuid}`).catch(e => {
+      if (e instanceof door.NoDoor) return fetchOutside(url)
+      throw e
+    })
+  },
+  onChange: () => camera.refresh(),
+  log: text => console.log(`[packs] ${text}`)
+})
+const looks = () => ({ ...session.looks, extras: [...session.looks.extras, ...packs()] })
+const wire = require('./versions/wire')(bot)
+const camera = require('./camera')(bot, { renderer: LENS, looks, skins: wardrobe })
 
 // ---- connection hardening (cannibalized from Mindcraft's mcdata.js): cheap plumbing that keeps a
 // long-running bot alive on real servers. (a) throttle position/look packets to <=1 per 50ms so
@@ -63,8 +97,8 @@ try {
     if (name === 'message_acknowledgement') return
     if (name === 'chat_message' || name === 'chat_command_signed') Object.assign(data, NOTHING_SEEN)
     _send(name, data)
-    if (name === 'position' || name === 'position_look') _send('tick_end', {})
   }
+  const MOVES = ['position', 'position_look', 'look']
   let lastPos = 0, posTimer = null, owesReply = false
   bot._client.write = (name, data) => {
     if (name === 'teleport_confirm') owesReply = true
@@ -75,7 +109,7 @@ try {
       lastPos = Date.now()
       return _write(name, data)
     }
-    if (name === 'position' || name === 'position_look' || name === 'look') {
+    if (MOVES.includes(name) && !bot.supportFeature('sendsClientTickEndPacket')) {
       const dt = Date.now() - lastPos
       if (dt < 50) {                                   // coalesce a burst: keep only the latest
         if (posTimer) clearTimeout(posTimer)
@@ -96,13 +130,7 @@ try {
   }
 } catch (e) { console.log('[bot] connection hardening skipped:', e.message) }
 
-const PACK_ACCEPTED = 3
-const PACK_LOADED = 0
-bot.on('resourcePack', (url, uuid) => {
-  for (const result of [PACK_ACCEPTED, PACK_LOADED]) {
-    bot._client.write('resource_pack_receive', { uuid: String(uuid), result })
-  }
-})
+bot.on('resourcePack', () => { if (bot._client.state === 'play') bot.acceptResourcePack() })
 
 bot.loadPlugin(pathfinder)
 bot.loadPlugin(collectBlock)
@@ -227,18 +255,6 @@ bot.once('spawn', () => {
   ready = true
   startReflexes()                     // start the always-on reflex loop (unstuck, +survival reflexes later)
   console.log(`[bot] spawned as ${USERNAME} on ${bot.version} at`, vecStr(bot.entity.position))
-  // Seeing-layer (optional; never let it crash the bot)
-  try {
-    const { mineflayer: viewer } = require('prismarine-viewer')
-    // 07-14: the viewer's browser bundles were REBUILT with modern minecraft-data + a synthesized
-    // 1.21.11 atlas (1.21.8 models — newest published assets; every block in this world predates
-    // them). The client now resolves bot.version natively — no fallback, no shifted block ids.
-    // NOTE: the old `version: '1.21.4'` "pin" here was a NO-OP (mineflayer.js never read that
-    // option); the client was silently falling back to the 1.21.4 atlas on its own, which is why
-    // most-but-not-all blocks rendered right. Rebuild recipe + rollback: backups/viewer-1.21.11-rebuild/.
-    viewer(bot, { port: VIEW_PORT, firstPerson: true })
-    console.log(`[bot] viewer on http://localhost:${VIEW_PORT}`)
-  } catch (e) { console.log('[bot] viewer failed (non-fatal):', e.message) }
 
   // ---- event listeners: fire emitEvent for driver-interrupting conditions, each deduped ----
   try {
@@ -403,8 +419,8 @@ const round = (v) => v ? { x: Math.round(v.x*10)/10, y: Math.round(v.y*10)/10, z
 
 function resolveBlockIds(name) {
   if (!mcData) return []
-  const exact = mcData.blocksByName[name]
-  if (exact) return [exact.id]
+  const { [name]: exact, [`lit_${name}`]: burning } = mcData.blocksByName
+  if (exact) return [exact, burning].filter(Boolean).map(b => b.id)
   // partial / fuzzy match across block names
   return Object.values(mcData.blocksByName)
     .filter(b => b.name.includes(name))
@@ -1342,27 +1358,6 @@ setInterval(() => {   // low-durability alarm: once per minute max, only when a 
   } catch (e) {}
 }, 5000)
 
-// ---- SOUND TABLE PIN (07-15): the audio twin of the viewer atlas bug, finally dead. minecraft-data's
-// 1.21.11 sounds.json is shifted off the REAL game registry (all 1838 ids wrong — a stale extra entry
-// near the top cascades the whole file). The 07-13 "phantom on Peaceful" decoded: pig.saddle was
-// entity.pig.step, chicken.hurt was entity.chicken.step, phantom.swoop was entity.pig.ambient —
-// real animals near the helmsman, misheard. sounds-1.21.11.json is ground truth, generated from the helmsman's own
-// 1.21.11.jar data generator (registries.json protocol_ids). mineflayer's sound.js resolves packet
-// soundIds via bot.registry.sounds, so overriding that table is the whole fix. Lives in bot.js, not
-// node_modules — survives npm reinstall. If the server version ever moves past 1.21.11, regenerate
-// (recipe in the memory note / DRIVING.md) — the pin skips itself on version mismatch rather than lie.
-bot.once('spawn', () => {
-  try {
-    if (bot.version === '1.21.11') {
-      const fixed = JSON.parse(fs.readFileSync(__dirname + '/sounds-1.21.11.json', 'utf8'))
-      bot.registry.sounds = fixed
-      console.log('[bot] sound table pinned: ' + Object.keys(fixed).length + ' real 1.21.11 ids')
-    } else {
-      console.log('[bot] sound table pin SKIPPED — version ' + bot.version + ' has no ground-truth table; hearings may drift')
-    }
-  } catch (e) { console.log('[bot] sound table pin failed: ' + e.message) }
-})
-
 // ---- EARS: the server only sends sounds a player would hear, so hearing is fair by construction.
 // Danger tier (lava / fuse / explosion) emits an event at most once per 45s per category — enough
 // to wake me, impossible to flood me. Everything else lands in a rolling buffer read via /listen
@@ -1639,9 +1634,8 @@ bot.once('spawn', () => {
   bot.activateEntity = async (entity) => {
     const position = entity.position.offset(0, (entity.height || 1) * 0.6, 0)
     await bot.lookAt(position, true)
-    await bot.activateEntityAt(entity, position)
+    wire.touch(entity, position)
   }
-  console.log(`[bot] learned recipes for ${learnRecipes(bot.registry)} items`)
   const { materials } = bot.registry
   materials.incorrect_for_wooden_tool = materials['mineable/pickaxe']
   bot.equip = async (item, destination) => {
@@ -1710,7 +1704,7 @@ async function duelCreeper (creeper) {
     while (Date.now() < until && bot.entities[creeper.id] && bot.health > 0) {
       const dist = creeper.position.distanceTo(bot.entity.position)
       if (dist > 7) break
-      const lit = creeper.metadata && creeper.metadata[16] === 1
+      const lit = traitsOf(bot, creeper)('swell_dir') === 1
       litAt = lit ? litAt || Date.now() : 0
       const closing = lit && Date.now() - litAt > SHIELD_BY_MS
       await bot.lookAt(creeper.position.offset(0, 1.2, 0), true)
@@ -2587,14 +2581,14 @@ const ok = (res, data) => {
 }
 const err = (res, e) => res.json({ ok: false, error: e.message || String(e), ...glance(res.req?.query.reader) })
 const { surface, swim } = require('./swim')(app, bot, { ok, err })
-const ride = require('./ride')(bot)
-const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride })
+const ride = require('./ride')(bot, wire)
+const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride, wire })
 require('./fly')(app, bot, { ok, err, ride })
-require('./mounts')(app, bot, { ok, err, ride })
+require('./mounts')(app, bot, { ok, err, ride, wire })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 require('./stash')(app, bot, { ok, err })
-require('./cartography')(app, bot, { ok, err, recount, mapNumber: item => exhibits.aboutItem(item).map, mapPicture: exhibits.mapPicture })
+require('./cartography')(app, bot, { ok, err, recount, mapNumber: item => camera.aboutItem(item).map, mapPicture: camera.mapPicture })
 
 let lastTickSnap = null   // /tick?delta=1 diffs against the previous tick (single-pilot assumption)
 // GET /tick?chat=&ev= : the ONE-CALL HEARTBEAT (bones_ham's ask, 07-21 — the pilot's
@@ -2688,7 +2682,7 @@ const traits = (i) => {
 }
 app.get('/inventory', (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
-  const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i), ...exhibits.aboutItem(i) }))
+  const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i), ...camera.aboutItem(i) }))
   // worn armor (slots 5..8) + offhand (45) never show in items() — report them with durability
   const armorNames = ['head', 'torso', 'legs', 'feet']
   const worn = [5, 6, 7, 8].map((s, idx) => {
@@ -2916,7 +2910,7 @@ app.get('/useon', async (req, res) => {
     await bot.activateEntity(target)
     await bot.waitForTicks(4)
     bot.setControlState('sneak', false)
-    ok(res, { used: iname, on: ename, at: round(target.position), ...exhibits.describe(target) })
+    ok(res, { used: iname, on: ename, at: round(target.position), ...camera.describe(target) })
   } catch (e) { err(res, e) }
 })
 // ---- /strike (07-15): the deliberate single swing — /useon's left-click twin, and THE livestock
@@ -3169,10 +3163,10 @@ app.get('/entities', (req, res) => {
         type: en.type, name: en.name || en.username || en.displayName,
         ...(en.username && { who: en.username }),
         pos: round(en.position), dist: +en.position.distanceTo(here).toFixed(1),
-        ...(en.type === 'animal' && { id: en.id, baby: en.metadata?.[16] === true }),
+        ...(en.type === 'animal' && { id: en.id, baby: isBaby(bot, en) }),
         ...(en.name === 'item' && { item: en.getDroppedItem()?.name, count: en.getDroppedItem()?.count }),
-        ...exhibits.describe(en),
-        ...(en.name === 'wither' && { health: en.metadata?.[9] })
+        ...camera.describe(en),
+        ...(en.name === 'wither' && { health: traitsOf(bot, en)('health') })
       }))
       .sort((a, b) => a.dist - b.dist).slice(0, 30)
     ok(res, { count: list.length, entities: list })
@@ -3441,18 +3435,13 @@ app.get('/collect', async (req, res) => {
   }
 })
 
-function bareClick(windowId, slot, mode) {
-  const Item = require('prismarine-item')(bot.registry)
-  bot._client.write('window_click', { windowId, stateId: -1, slot, mouseButton: 0, mode, changedSlots: [], cursorItem: Item.toNotch(null) })
-}
-
 async function recount() {
   const fresh = new Promise(resolve => {
     const done = () => { clearTimeout(timer); resolve(true) }
     const timer = setTimeout(() => { bot.removeListener('setWindowItems:0', done); resolve(false) }, 1500)
     bot.once('setWindowItems:0', done)
   })
-  bareClick(0, -999, 0)
+  wire.click(0, -999, 0)
   return fresh
 }
 
@@ -3591,8 +3580,9 @@ app.get('/eat', async (req, res) => {
 
 app.get('/lookat', async (req, res) => {
   try {
-    const Vec3 = require('vec3').Vec3
-    await bot.lookAt(new Vec3(parseFloat(req.query.x), parseFloat(req.query.y), parseFloat(req.query.z)), true)
+    const spot = ['x', 'y', 'z'].map(axis => parseFloat(req.query[axis]))
+    if (!spot.every(Number.isFinite)) throw new Error('need x, y and z')
+    await bot.lookAt(new Vec3(...spot), true)
     ok(res, { yaw: +bot.entity.yaw.toFixed(2), pitch: +bot.entity.pitch.toFixed(2) })
   } catch (e) { err(res, e) }
 })
@@ -3925,10 +3915,12 @@ app.get('/beacon', async (req, res) => {
       if (!name) return undefined
       const found = mcData.effectsArray.find(e => e.name.toLowerCase().replace(/[^a-z]/g, '') === name.toLowerCase().replace(/[^a-z]/g, ''))
       if (!found) throw new Error('unknown effect ' + name)
-      return found.id - mcData.effectsArray[0].id
+      return found.id
     }
-    const power = { primary_effect: effect(req.query.primary), secondary_effect: effect(req.query.secondary) }
-    window = await bot.openBlock(bot.blockAt(at))
+    const power = [effect(req.query.primary), effect(req.query.secondary)]
+    const block = bot.blockAt(at)
+    if (block?.name !== 'beacon') throw new Error(`no beacon at ${at}`)
+    window = await bot.openBlock(block)
     const pay = window.slots.find((i, slot) => i && slot >= window.inventoryStart && i.name === (req.query.item || 'iron_ingot'))
     if (!pay) throw new Error('no payment in the bag')
     const from = pay.slot
@@ -3936,11 +3928,11 @@ app.get('/beacon', async (req, res) => {
     await bot.clickWindow(0, 1, 0)
     if (window.selectedItem) await bot.clickWindow(from, 0, 0)
     await new Promise(r => setTimeout(r, 300))
-    bot._client.write('set_beacon_effect', power)
+    wire.setBeacon(...power)
     await new Promise(r => setTimeout(r, 500))
     const paid = !window.slots[0]
     bot.closeWindow(window)
-    ok(res, { window: window.type, power, paid })
+    ok(res, { window: window.type, primary: req.query.primary, secondary: req.query.secondary, paid })
   } catch (e) {
     if (window) bot.closeWindow(window)
     err(res, e)
@@ -4908,206 +4900,12 @@ app.get('/scene', (req, res) => {
   } catch (e) { err(res, e) }
 })
 
-// GET /snapshot — first-person PNG. Headless Chrome screenshots the live :3001 prismarine-viewer,
-// which follows my first-person view. We keep ONE browser PAGE WARM and meshed: the first shot pays
-// the launch+mesh cost (~seconds), every shot after is ~1s (just a short settle + screenshot) — so
-// looking is cheap enough to actually use. ?w=&h= size, ?wait= extra settle ms, ?fresh=1 forces a
-// page reload if the view ever goes stale.
-let snapBrowser = null, snapPage = null, snapViewport = { width: 0, height: 0 }
-let snapIdle = null
-function closeCameraWhenIdle () {
-  clearTimeout(snapIdle)
-  snapIdle = setTimeout(async () => {
-    if (recorder) return closeCameraWhenIdle()
-    const browser = snapBrowser
-    snapBrowser = null
-    snapPage = null
-    if (browser) await browser.close().catch(() => {})
-  }, 20000)
-}
-async function getSnapBrowser () {
-  clearTimeout(snapIdle)
-  const puppeteer = require('puppeteer-core')
-  if (snapBrowser && snapBrowser.isConnected && snapBrowser.isConnected()) return snapBrowser
-  const fs = require('fs')
-  const exe = [
-    process.env.CHROME_PATH,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-  ].find(p => { try { return fs.existsSync(p) } catch (e) { return false } })
-  if (!exe) throw new Error('no Chrome/Edge executable found for headless screenshot')
-  snapBrowser = await puppeteer.launch({
-    executablePath: exe, headless: 'new',
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--no-sandbox', '--disable-dev-shm-usage']
-  })
-  snapPage = null
-  return snapBrowser
-}
-async function getSnapPage (w, h, fresh) {
-  const browser = await getSnapBrowser()
-  let warmed = false
-  if (!snapPage || snapPage.isClosed() || fresh) {         // (re)create + one-time mesh warmup
-    if (snapPage && !snapPage.isClosed()) { try { await snapPage.close() } catch (e) {} }
-    snapPage = await browser.newPage()
-    await snapPage.setViewport({ width: w, height: h }); snapViewport = { width: w, height: h }
-    await snapPage.goto('http://localhost:' + VIEW_PORT, { waitUntil: 'networkidle2', timeout: 15000 })
-    await new Promise(r => setTimeout(r, 6000))            // let the fresh page mesh chunks once
-    warmed = true
-  } else if (snapViewport.width !== w || snapViewport.height !== h) {
-    await snapPage.setViewport({ width: w, height: h }); snapViewport = { width: w, height: h }
-  }
-  return { page: snapPage, warmed }
-}
-// ==== CLAUDE-O-VISION (07-20, raid-film prep): /pov + /record ====
-// /pov — the HUMAN-LEGIBLE view: the first-person viewer in an iframe with a HUD overlay
-// (hearts, hunger, XP, held item, position/facing) and a live caption feed of narrator
-// events + chat. The captions are the point: a human watching sees what the body tells
-// the pilot — that's what makes it my POV and not just a camera. Watch it in a browser,
-// or point OBS at it, or let /record film it headlessly.
-app.get('/pov', (req, res) => {
-  res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>claude-o-vision</title><style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:'Segoe UI',system-ui,sans-serif}
-  iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-  .hud{position:absolute;pointer-events:none;text-shadow:0 2px 3px rgba(0,0,0,.9);color:#fff}
-  #top{top:10px;left:12px;font-size:20px;font-weight:600;background:rgba(0,0,0,.45);padding:6px 12px;border-radius:6px}
-  #bars{left:50%;transform:translateX(-50%);bottom:14px;text-align:center;background:rgba(0,0,0,.45);padding:8px 16px;border-radius:8px;font-size:24px;line-height:1.25}
-  #held{font-size:18px;opacity:.95;margin-top:2px}
-  #caps{left:12px;bottom:14px;max-width:44%;font-size:17px;line-height:1.45}
-  .cap{background:rgba(0,0,0,.55);margin-top:5px;padding:4px 10px;border-radius:5px;opacity:.95}
-  .cap.chat{color:#aef3ae}.cap.event{color:#ffe9a8}
-  #lv{color:#7CFC00;font-weight:700}
-  </style></head><body>
-  <iframe src="http://localhost:${VIEW_PORT}"></iframe>
-  <div class="hud" id="top">…</div>
-  <div class="hud" id="caps"></div>
-  <div class="hud" id="bars"><div id="hf">…</div><div id="held"></div></div>
-  <script>
-  const $=id=>document.getElementById(id)
-  const compass=y=>{const d=['S','SW','W','NW','N','NE','E','SE'];return d[Math.round(((y%6.283)+6.283)%6.283/0.785)%8]}
-  async function state(){try{
-    const s=await (await fetch('/state')).json(); if(!s.ok)return
-    const hearts='\\u2764'.repeat(Math.max(0,Math.round(s.health/2)))+'\\u2661'.repeat(Math.max(0,10-Math.round(s.health/2)))
-    const food='\\uD83C\\uDF57'.repeat(Math.max(0,Math.round(s.food/2)))
-    $('hf').innerHTML='<span style="color:#ff5555">'+hearts+'</span>&nbsp;&nbsp;<span id="lv">Lv '+(s.xpLevel??'?')+'</span>&nbsp;&nbsp;'+food
-    $('held').textContent=(s.held?s.held.name.replaceAll('_',' '):'empty hand')
-    $('top').textContent='${USERNAME} @ '+Math.floor(s.pos.x)+', '+Math.floor(s.pos.y)+', '+Math.floor(s.pos.z)+'  facing '+compass(s.yaw)
-  }catch(e){}}
-  let evCur=null,chCur=null
-  async function caps(){try{
-    const lines=[]
-    const ev=await (await fetch('/events?since='+(evCur??999999999))).json()
-    if(ev.ok){if(evCur!==null)for(const e of (ev.events||[]))lines.push(['event','\\u2699 '+(e.kind?e.kind+' \\u2014 ':'')+(e.msg||'')]);evCur=ev.cursor}
-    const ch=await (await fetch('/chatlog?since='+(chCur??999999999))).json()
-    if(ch.ok){if(chCur!==null)for(const m of (ch.messages||[]))lines.push(['chat','<'+m.from+'> '+m.msg]);chCur=ch.cursor}
-    for(const [k,t] of lines){const d=document.createElement('div');d.className='cap '+k;d.textContent=t;$('caps').appendChild(d);setTimeout(()=>d.remove(),9000)}
-    while($('caps').children.length>5)$('caps').firstChild.remove()
-  }catch(e){}}
-  setInterval(state,500);state();setInterval(caps,1000)
-  </script></body></html>`)
-})
-
-// /record?on=1&label=&w=&h= — film /pov headlessly to recordings/<stamp>[-label].webm via
-// puppeteer's screencast (NEEDS ffmpeg: tools/ffmpeg/bin/ffmpeg.exe vendored, or on PATH).
-// ?on=0 stops and reports the file; bare /record reports status. WebM uploads to YouTube as-is.
-let recPage = null, recorder = null, recPath = null, recStart = 0
-function findFfmpeg () {
-  const path = require('path')
-  const local = path.join(__dirname, 'tools', 'ffmpeg', 'bin', 'ffmpeg.exe')
-  if (fs.existsSync(local)) return local
-  return undefined      // undefined → puppeteer tries PATH
-}
-app.get('/record', async (req, res) => {
-  try {
-    if (req.query.on === '1') {
-      if (recorder) return err(res, new Error('already recording ' + recPath + ' — /record?on=0 first'))
-      const path = require('path')
-      const w = Math.min(1920, Math.max(640, parseInt(req.query.w || '1280')))
-      const h = Math.min(1080, Math.max(360, parseInt(req.query.h || '720')))
-      const label = (req.query.label || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40)
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-      fs.mkdirSync(path.join(__dirname, 'recordings'), { recursive: true })
-      recPath = path.join(__dirname, 'recordings', stamp + (label ? '-' + label : '') + '.webm')
-      const browser = await getSnapBrowser()
-      recPage = await browser.newPage()
-      await recPage.setViewport({ width: w, height: h })
-      await recPage.goto('http://localhost:' + CTRL_PORT + '/pov', { waitUntil: 'networkidle2', timeout: 20000 })
-      await new Promise(r => setTimeout(r, 6000))            // let the viewer mesh chunks
-      recorder = await recPage.screencast({ path: recPath, ffmpegPath: findFfmpeg() })
-      recStart = Date.now()
-      emitEvent('record', 'rolling: ' + recPath + ' (' + w + 'x' + h + ')')
-      ok(res, { recording: recPath, width: w, height: h })
-    } else if (req.query.on === '0') {
-      if (!recorder) return err(res, new Error('not recording'))
-      await recorder.stop()
-      try { await recPage.close() } catch (e) {}
-      closeCameraWhenIdle()
-      const out = recPath, secs = Math.round((Date.now() - recStart) / 1000)
-      recorder = null; recPage = null; recPath = null
-      const size = (() => { try { return Math.round(fs.statSync(out).size / 1048576 * 10) / 10 } catch (e) { return null } })()
-      emitEvent('record', 'cut: ' + out + ' (' + secs + 's, ' + size + 'MB)')
-      ok(res, { saved: out, seconds: secs, sizeMB: size })
-    } else {
-      ok(res, recorder
-        ? { recording: recPath, seconds: Math.round((Date.now() - recStart) / 1000) }
-        : { recording: false, ffmpeg: findFfmpeg() || 'PATH (not verified)', hint: '/record?on=1&label=raid' })
-    }
-  } catch (e) {
-    try { if (recorder) await recorder.stop() } catch (_) {}
-    try { if (recPage && !recPage.isClosed()) await recPage.close() } catch (_) {}
-    recorder = null; recPage = null
-    err(res, e)
-  }
-})
-
-const BEAM_COLORS = { white: 0xf9fffe, orange: 0xf9801d, magenta: 0xc74ebd, light_blue: 0x3ab3da, yellow: 0xfed83d, lime: 0x80c71f, pink: 0xf38baa, gray: 0x474f52, light_gray: 0x9d9d97, cyan: 0x169c9c, purple: 0x8932b8, blue: 0x3c44aa, brown: 0x835432, green: 0x5e7c16, red: 0xb02e26, black: 0x1d1d21 }
-let beams = []
-function drawBeaconBeams () {
-  for (const id of beams) bot.viewer.erase(id)
-  beams = []
-  const side = [-1, 0, 1]
-  const base = at => side.every(x => side.every(z => /^(iron|gold|diamond|emerald|netherite)_block$/.test((bot.blockAt(at.offset(x, -1, z)) || {}).name || '')))
-  for (const at of bot.findBlocks({ matching: mcData.blocksByName.beacon.id, maxDistance: 128, count: 16 })) {
-    if (!base(at)) continue
-    const glass = ((bot.blockAt(at.offset(0, 1, 0)) || {}).name || '').match(/^(.+)_stained_glass/)
-    const id = 'beam' + at
-    bot.viewer.draw({ type: 'beam', id, x: at.x + 0.5, y: at.y, z: at.z + 0.5, height: 320 - at.y, color: BEAM_COLORS[glass ? glass[1] : 'white'] })
-    beams.push(id)
-  }
-}
-const ownSkin = () => {
-  const file = require('path').join(__dirname, 'skin.png')
-  return fs.existsSync(file) ? `data:image/png;base64,${fs.readFileSync(file).toString('base64')}` : null
-}
-app.get('/snapshot', async (req, res) => {
-  try {
-    const path = require('path')
-    const outPath = path.join(process.cwd(), 'snapshot.png')
-    const w = Math.min(1280, Math.max(160, parseInt(req.query.w || '800')))
-    const h = Math.min(720, Math.max(120, parseInt(req.query.h || '600')))
-    const settle = Math.min(8000, Math.max(200, parseInt(req.query.wait || '900')))
-    const outside = req.query.back !== undefined
-    if (outside) {
-      const number = (name, usual) => parseFloat(req.query[name] ?? usual)
-      bot.viewer.lens = lens(bot, { back: number('back', 6), orbit: number('orbit', 0), tilt: number('tilt', 15), drop: number('drop', 0) })
-    }
-    drawBeaconBeams()
-    exhibits.draw({ outside, skin: ownSkin() })
-    bot.emit('move', bot.entity.position)
-    const { page, warmed } = await getSnapPage(w, h, req.query.fresh === '1')
-    await new Promise(r => setTimeout(r, settle))          // brief settle for movement / new chunks
-    await page.screenshot({ path: outPath })
-    ok(res, { saved: outPath, width: w, height: h, warmShot: !warmed, note: 'read the PNG to view it' })
-    try { emitEvent('snapshot', 'wrote ' + outPath) } catch (e) {}
-  } catch (e) {
-    try { if (snapPage && !snapPage.isClosed()) { await snapPage.close() } } catch (_) {}
-    snapPage = null
-    err(res, new Error('snapshot failed: ' + (e.message || String(e))))
-  } finally {
-    bot.viewer.lens = null
-    bot.emit('move', bot.entity.position)
-    closeCameraWhenIdle()
-  }
+require('./camera/film')({
+  app, bot, camera, ok, err, emitEvent,
+  title: () => `${USERNAME}  ${Object.values(bot.entity.position.floored()).join(" ")}  ${yawToCompass(bot.entity.yaw)}`,
+  heard: () => chatLog,
+  happened: () => eventLog,
+  folder: path.join(process.cwd(), 'recordings')
 })
 
 // ==== VISION 2 endpoints: /gaze (the look verb), /section (the vertical slice), /passages ====
@@ -5147,7 +4945,7 @@ function gazeNarrate(sweep) {
 }
 
 // GET /gaze?at=x,y,z | dir=n|ne|e|se|s|sw|w|nw|up|down &dist=24 — the deliberate LOOK, in my native
-// medium. Aims the head (the :3001 viewer turns with it, so the helmsman sees where I look), sweeps a fan
+// medium. Aims the head (/pov turns with it, so the helmsman sees where I look), sweeps a fan
 // of eye rays, and narrates what they strike: dominant surfaces, notables (ore/liquid/utility),
 // openings. Everything reported is SEEN-tier — a real ray hit it — and every swept cell feeds the
 // SEEN memory. This, not /snapshot, is the primary look verb; the PNG stays as the verifier.
@@ -6093,11 +5891,13 @@ app.get('/villagers', (req, res) => {
 function readTradeItem (raw) {
   if (!raw) return null
   const count = raw.itemCount ?? raw.count
-  const id = raw.itemId ?? raw.id
+  const id = raw.itemId ?? raw.id ?? raw.blockId
   if (!count || id == null) return null
   const stored = (raw.components || []).find(c => ['stored_enchantments', 'enchantments'].includes(c.type))
   const list = stored ? (Array.isArray(stored.data) ? stored.data : stored.data.enchantments) : []
-  const enchants = list.map(e => `${(bot.registry.enchantments[e.id] || {}).name || e.id} ${e.level}`)
+  const enchants = raw.nbtData
+    ? require('prismarine-item')(bot.registry).fromNotch(raw).enchants.map(e => `${e.name} ${e.lvl}`)
+    : list.map(e => `${(bot.registry.enchantments[e.id] || {}).name || e.id} ${e.level}`)
   return { name: (bot.registry.items[id] || {}).name || `#${id}`, count, ...(enchants.length ? { enchants } : {}), ...titled(raw.components || []) }
 }
 async function openTrades (id) {
@@ -6108,9 +5908,9 @@ async function openTrades (id) {
   }
   await bot.lookAt(villager.position.offset(0, 1.5, 0), true)
   const listed = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { bot._client.removeListener('trade_list', got); reject(new Error('the villager shook its head: no trades')) }, 5000)
+    const timer = setTimeout(() => { bot._client.removeListener(wire.tradeList(), got); reject(new Error('the villager shook its head: no trades')) }, 5000)
     const got = (packet) => { clearTimeout(timer); resolve(packet) }
-    bot._client.once('trade_list', got)
+    bot._client.once(wire.tradeList(), got)
   })
   listed.catch(() => {})
   const window = await bot.openEntity(villager)
@@ -6132,6 +5932,22 @@ app.get('/trades', async (req, res) => {
     ok(res, { ...describeVillager(shop.villager), trades: shop.trades })
   } catch (e) { err(res, e) } finally { if (shop) shop.window.close(); else if (bot.currentWindow) bot.closeWindow(bot.currentWindow) }
 })
+async function leaveShop (window) {
+  window.close()
+  await recount()
+}
+async function tradeByHand (villager, { index, left, ...offer }, times) {
+  const count = () => bot.inventory.items().filter(i => i.name === offer.gives.name).reduce((n, i) => n + i.count, 0)
+  const before = count()
+  const shop = await bot.openVillager(villager)
+  try {
+    await shop.trade(index, times)
+  } finally {
+    await leaveShop(shop)
+  }
+  const got = count() - before
+  return { traded: Math.round(got / offer.gives.count), ...offer, got }
+}
 app.get('/trade', async (req, res) => {
   let shop
   try {
@@ -6143,14 +5959,20 @@ app.get('/trade', async (req, res) => {
     const held = (name) => shop.window.slots.slice(3).filter(i => i && i.name === name).reduce((n, i) => n + i.count, 0)
     const times = Math.min(parseInt(req.query.times) || 1, offer.left)
     const before = held(offer.gives.name)
+    if (bot.supportFeature('transactionPacketExists')) {
+      const { villager, window } = shop
+      window.close()
+      shop = null
+      return ok(res, await tradeByHand(villager, offer, times))
+    }
     const paid = () => shop.window.slots.slice(0, 2).filter(Boolean).reduce((n, i) => n + (i.name === offer.wants.name ? i.count : 0), held(offer.wants.name))
     const until = async (test) => { for (let i = 0; i < 40 && !test(); i++) await bot.waitForTicks(1); return test() }
-    const press = (slot, mode) => bareClick(shop.window.id, slot, mode)
+    const press = (slot, mode) => wire.click(shop.window.id, slot, mode)
     let done = 0
     while (done < times) {
       const stock = paid()
       if (stock < offer.wants.count) break
-      bot._client.write('select_trade', { slot: offer.index })
+      wire.pickTrade(offer.index)
       if (!await until(() => shop.window.slots[2])) break
       const batch = Math.floor((shop.window.slots[0]?.count || 0) / offer.wants.count)
       const wholeStack = !offer.also && batch > 1 && batch <= times - done
@@ -6167,8 +5989,12 @@ app.get('/trade', async (req, res) => {
       done += Math.round((stock - paid()) / offer.wants.count)
       await bot.waitForTicks(2)
     }
-    ok(res, { traded: done, wants: offer.wants, also: offer.also, gives: offer.gives, got: held(offer.gives.name) - before })
-  } catch (e) { err(res, e) } finally { if (shop) shop.window.close(); else if (bot.currentWindow) bot.closeWindow(bot.currentWindow); await recount() }
+    const got = held(offer.gives.name) - before
+    const { window } = shop
+    shop = null
+    await leaveShop(window)
+    ok(res, { traded: done, wants: offer.wants, also: offer.also, gives: offer.gives, got })
+  } catch (e) { err(res, e) } finally { if (shop) await leaveShop(shop.window); else if (bot.currentWindow) bot.closeWindow(bot.currentWindow) }
 })
 
 app.get('/enchant', async (req, res) => {
@@ -6268,7 +6094,7 @@ app.get('/anvil', async (req, res) => {
     await bot.clickWindow(material, 0, 0)
     for (let n = 0; n < count; n++) await bot.clickWindow(1, 1, 0)
     if (stack > count) await bot.clickWindow(material, 0, 0)
-    bot._client.write('name_item', { name: '' })
+    wire.nameItem('')
     await bot.waitForTicks(10)
     const result = anvil.slots[2]
     const offer = result && { name: result.name, enchants: result.enchants.map(e => `${e.name} ${e.lvl}`), durability: result.maxDurability ? result.maxDurability - (result.durabilityUsed || 0) : undefined }
@@ -6349,20 +6175,21 @@ app.get('/brew', async (req, res) => {
     if (bot.entity.position.distanceTo(block.position) > 3.5) await bot.pathfinder.goto(new goals.GoalNear(block.position.x, block.position.y, block.position.z, 2))
     stand = await bot.openBlock(block)
     await bot.waitForTicks(4)
-    const contents = () => ['bottle', 'bottle', 'bottle', 'ingredient', 'fuel'].map((role, slot) => stand.slots[slot] ? `${role} ${slot}: ${stand.slots[slot].name} x${stand.slots[slot].count}` : null).filter(Boolean)
+    const contents = () => ['bottle', 'bottle', 'bottle', 'ingredient', 'fuel'].slice(0, stand.inventoryStart).map((role, slot) => stand.slots[slot] ? `${role} ${slot}: ${stand.slots[slot].name} x${stand.slots[slot].count}` : null).filter(Boolean)
     const put = async (name, slot, count) => {
-      const from = stand.slots.findIndex((i, n) => n > 4 && i && i.name === name)
+      const from = stand.slots.findIndex((i, n) => n >= stand.inventoryStart && i && i.name === name)
       if (from < 0) throw new Error(`no ${name} in my bag`)
       await bot.clickWindow(from, 0, 0)
       for (let n = 0; n < count; n++) await bot.clickWindow(slot, 1, 0)
       if (stand.selectedItem) await bot.clickWindow(from, 0, 0)
     }
     if (req.query.take) for (const slot of [0, 1, 2]) if (stand.slots[slot]) await bot.putAway(slot)
-    if (req.query.fuel) await put('blaze_powder', 4, 1)
+    const burnsFuel = stand.inventoryStart > 4
+    if (req.query.fuel && burnsFuel) await put('blaze_powder', 4, 1)
     if (req.query.bottles) for (let slot = 0; slot < Math.min(3, parseInt(req.query.count) || 1); slot++) if (!stand.slots[slot]) await put(req.query.bottles, slot, 1)
     if (req.query.ingredient) await put(req.query.ingredient, 3, 1)
     await bot.waitForTicks(6)
-    if (req.query.ingredient && !gauge[1] && !(gauge[0] > 0)) {
+    if (req.query.ingredient && burnsFuel && !gauge[1] && !(gauge[0] > 0)) {
       await put('blaze_powder', 4, 1)
       await bot.waitForTicks(6)
     }

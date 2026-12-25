@@ -22,18 +22,18 @@ join() {
         exit 1
     fi
     mkdir -p "$pipe"
-    rm -f "$pipe/minecraft.sock"
+    rm -f "$pipe"/*.sock
     $engine run -d --rm --name "$name-pipe" --network host "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --read-only \
         -v "$pipe:/pipe" "$image" \
-        socat UNIX-LISTEN:/pipe/minecraft.sock,fork,mode=600 "TCP:$target" > /dev/null
+        /way-out.sh "$target" > /dev/null
     $engine run -d --rm --name "$name" --network none "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --memory 3g --pids-limit 400 \
         --read-only --tmpfs /tmp:exec,mode=1777 \
-        -e MC_HOST=127.0.0.1 -e MC_PORT=25565 -e MC_LOGIN_KEY_FILE=/key \
+        -e MC_HOST=127.0.0.1 -e MC_PORT=25565 -e MC_LOGIN_KEY_FILE=/key -e WINDOW=/pipe/window.sock \
         -v "$root:/golem" -v "$key:/key:ro" -v "$pipe:/pipe" \
         "$image" /run.sh > /dev/null
-    echo "joining $target, give it about 15 seconds, then try: ./body.sh state"
+    echo "joining $target, give it about 15 seconds (the first time a minute), then try: ./body.sh state"
 }
 
 leave() {

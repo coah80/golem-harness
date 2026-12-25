@@ -1,5 +1,3 @@
-const zlib = require('zlib')
-
 const SIZE = 128
 const SHADES = [180, 220, 255, 135]
 const INKS = [
@@ -11,39 +9,24 @@ const INKS = [
   0x167e86, 0x3a8e8c, 0x562c3e, 0x14b485, 0x646464, 0xd8af93, 0x7fa796
 ]
 
-function chunk (type, data) {
-  const body = Buffer.concat([Buffer.from(type), data])
-  const out = Buffer.alloc(body.length + 8)
-  out.writeUInt32BE(data.length, 0)
-  body.copy(out, 4)
-  out.writeUInt32BE(zlib.crc32(body), body.length + 4)
-  return out
-}
-
-function png (inks) {
-  const rows = Buffer.alloc(SIZE * (SIZE * 4 + 1))
+function painted (inks) {
+  const data = Buffer.alloc(SIZE * SIZE * 4)
   inks.forEach((ink, i) => {
-    const at = Math.floor(i / SIZE) * (SIZE * 4 + 1) + 1 + (i % SIZE) * 4
     const [color, shade] = [INKS[ink >> 2] || 0, SHADES[ink & 3] / 255]
     const rgb = [color >> 16, (color >> 8) & 255, color & 255]
-    rows.set([...rgb.map(c => Math.floor(c * shade)), ink < 4 ? 0 : 255], at)
+    data.set([...rgb.map(c => Math.floor(c * shade)), ink < 4 ? 0 : 255], i * 4)
   })
-  const header = Buffer.alloc(13)
-  header.writeUInt32BE(SIZE, 0)
-  header.writeUInt32BE(SIZE, 4)
-  header.set([8, 6], 8)
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header),
-    chunk('IDAT', zlib.deflateSync(rows)),
-    chunk('IEND', Buffer.alloc(0))
-  ])
+  return data
 }
 
-const mapId = item => item?.components?.find(c => c.type === 'map_id')?.data
+const mapId = item =>
+  item?.components?.find(c => c.type === 'map_id')?.data ??
+  item?.nbt?.value?.map?.value ??
+  (item?.name === 'filled_map' ? item.metadata : undefined)
 
 module.exports = client => {
   const drawn = new Map()
+  const editions = new Map()
   client.on('map', ({ itemDamage: id, columns, rows, x, y, data }) => {
     if (!columns) return
     if (!drawn.has(id)) drawn.set(id, new Uint8Array(SIZE * SIZE))
@@ -51,14 +34,18 @@ module.exports = client => {
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < columns; col++) inks[(y + row) * SIZE + x + col] = data[row * columns + col]
     }
+    editions.set(id, (editions.get(id) || 0) + 1)
   })
   const picture = item => {
-    const inks = drawn.get(mapId(item))
-    return inks && `data:image/png;base64,${png(inks).toString('base64')}`
+    const id = mapId(item)
+    const inks = drawn.get(id)
+    return (
+      inks && { id: `golem:map/${id}`, edition: editions.get(id), width: SIZE, height: SIZE, data: painted(inks) }
+    )
   }
   const filled = item => {
     const inks = drawn.get(mapId(item))
-    return inks ? Math.round(inks.filter(ink => ink >= 4).length / inks.length * 100) : 0
+    return inks ? Math.round((inks.filter(ink => ink >= 4).length / inks.length) * 100) : 0
   }
   return { filled, mapId, picture }
 }

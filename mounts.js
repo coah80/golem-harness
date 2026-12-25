@@ -2,6 +2,8 @@ const { Vec3 } = require('vec3')
 const { Physics } = require('prismarine-physics')
 const { goals } = require('mineflayer-pathfinder')
 const findRoute = require('./route')
+const seatOn = require('./seats')
+const { traitsOf } = require('./versions/traits')
 
 const HORSES = /^(horse|donkey|mule|zombie_horse|skeleton_horse)$/
 const RIDEABLE = /^(horse|donkey|mule|zombie_horse|skeleton_horse|camel|camel_husk|pig|strider)$/
@@ -12,7 +14,7 @@ const FULL = [[0, 0, 0, 1, 1, 1]]
 const LAVA_TOP = [[0, 0, 0, 1, 0.5, 1]]
 const DEG = Math.PI / 180
 const SOLID = -2
-const LAP = 0.6
+const EYES = 1.62
 const TURN = 40
 const STEADY = 1
 const WET = 0.1
@@ -35,7 +37,7 @@ const STAND_UP = 2700
 const turnTo = (from, to) => ((to - from + 540) % 360 + 360) % 360 - 180
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 
-module.exports = (app, bot, { ok, err, ride: { isWater, rest, input, hold, saddle, mount, dismount, steer } }) => {
+module.exports = (app, bot, { ok, err, wire, ride: { isWater, rest, hold, saddle, mount, dismount, steer } }) => {
   const bare = name => name.replace(/^(minecraft:)?(generic\.)?/, '')
   function trueName (key) {
     const [field] = bot.registry.protocol.play.toClient.types.packet_entity_update_attributes[1][1].type[1].type[1]
@@ -45,8 +47,7 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, input, hold, saddl
   }
   const attribute = (steed, name, fallback) =>
     Object.entries(steed.attributes || {}).find(([key]) => trueName(key) === name)?.[1].value ?? fallback
-  const told = (steed, key) => steed.metadata[bot.registry.entitiesByName[steed.name].metadataKeys.indexOf(key)]
-  const tamed = steed => (told(steed, 'flags') & TAME) !== 0
+  const tamed = steed => (traitsOf(bot, steed)('flags') & TAME) !== 0
 
   function terrain (steed) {
     let seen = new Map()
@@ -107,10 +108,10 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, input, hold, saddl
       return [[0, 0], [half, half], [half, -half], [-half, half], [-half, -half]].some(([x, z]) =>
         [-0.2, 0.2, 1].some(y => HARMFUL.test(world.getBlock(s.pos.offset(x, y, z)).name)))
     }
-    const eyes = steed.height - LAP + 1.62
-    const drowned = s => isWater(world.getBlock(s.pos.offset(0, eyes, 0)))
+    const eyes = s => seatOn(steed, s.pos, s.yaw).offset(0, EYES, 0)
+    const drowned = s => isWater(world.getBlock(eyes(s)))
     const squeezed = s => {
-      const block = world.getBlock(s.pos.offset(0, eyes, 0))
+      const block = world.getBlock(eyes(s))
       return block.shapes.length > 0 && !/leaves$/.test(block.name)
     }
     return { world, spring, start, advance, squeezed, harmed: s => harmed(s) || drowned(s), reach: walk * pace(true) * 2.1 }
@@ -204,7 +205,7 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, input, hold, saddl
       }
       advance(now, plan.heading, leap)
       tick++
-      return { at: now.pos.clone(), yaw: now.facing, onGround: now.onGround, keys: { forward: true, jump: leap }, seat: now.pos.offset(0, steed.height - LAP, 0) }
+      return { at: now.pos.clone(), yaw: now.facing, onGround: now.onGround, keys: { forward: true }, seat: seatOn(steed, now.pos, now.yaw) }
     }
   }
 
@@ -229,10 +230,10 @@ module.exports = (app, bot, { ok, err, ride: { isWater, rest, input, hold, saddl
     await saddle(steed)
     if (LURES[steed.name]) await hold(LURES[steed.name])
     await mount(steed)
-    if (told(steed, 'pose') === SITTING) {
-      input({ forward: true })
+    if (traitsOf(bot, steed)('pose') === SITTING) {
+      wire.steer({ forward: true })
       await rest(STAND_UP)
-      input({})
+      wire.steer({})
     }
   }
 

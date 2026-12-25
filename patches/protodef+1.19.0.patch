@@ -1,0 +1,23 @@
+diff --git a/node_modules/protodef/src/serializer.js b/node_modules/protodef/src/serializer.js
+--- a/node_modules/protodef/src/serializer.js
++++ b/node_modules/protodef/src/serializer.js
+@@ -17,7 +17,8 @@
+     try {
+       buf = this.createPacketBuffer(chunk)
+     } catch (e) {
+-      return cb(e)
++      this.emit('error', e)
++      return cb()
+     }
+     this.push(buf)
+     return cb()
+@@ -83,7 +84,8 @@
+         }
+         return cb()
+       } else {
+-        return cb(e)
++        this.emit('error', e)
++        return cb()
+       }
+     }
+     this.push(packet)

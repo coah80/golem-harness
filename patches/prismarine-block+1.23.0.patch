@@ -1,0 +1,46 @@
+diff --git a/node_modules/prismarine-block/blockEntity.js b/node_modules/prismarine-block/blockEntity.js
+index d435eac..4b4a374 100644
+--- a/node_modules/prismarine-block/blockEntity.js
++++ b/node_modules/prismarine-block/blockEntity.js
+@@ -72,18 +72,19 @@ function signPC (registry) {
+     block.entity.value[side].value.messages.value.value = messages
+   }
+ 
++  function readLine (line) {
++    const stored = typeof line === 'string'
++      ? noMoreJson ? line : JSON.parse(line)
++      : nbt.simplify({ type: 'compound', value: line })
++    const parsed = stored?.[''] ?? stored ?? ''
++    return typeof parsed === 'string' ? parsed : new ChatMessage(parsed).toString()
++  }
++
+   function getMultiSideSignText (block, side) {
+     if (!block.entity) return ''
+     const messages = block.entity?.value?.[side]?.value?.messages?.value?.value
+     if (!messages) return ''
+-    return noMoreJson
+-      ? messages.join('\n')
+-      : messages.map(text => {
+-        const parsed = JSON.parse(text)
+-        return typeof parsed === 'string'
+-          ? parsed
+-          : new ChatMessage(parsed).toString()
+-      }).join('\n')
++    return messages.map(readLine).join('\n')
+   }
+ 
+   function setLegacySignText (block, text) {
+@@ -105,12 +106,7 @@ function signPC (registry) {
+       block.entity.value.Text3.value,
+       block.entity.value.Text4.value
+     ].map(val => val || '""')
+-    return values.map(text => {
+-      const parsed = JSON.parse(text)
+-      return typeof parsed === 'string'
+-        ? parsed
+-        : new ChatMessage(parsed).toString()
+-    }).join('\n').trimEnd()
++    return values.map(readLine).join('\n').trimEnd()
+   }
+ 
+   return {
