@@ -1422,6 +1422,10 @@ bot.once('spawn', () => {
 // post-read then self-cleans the list. The helmsman's doors are untouched — only MY opens are remembered.
 // If I overshoot reach before it shuts (sprint/fall), it says so ONCE — an honest handoff, no lie.
 const PENDING_DOORS = []
+const leaveOpen = pos => {
+  const i = PENDING_DOORS.findIndex(d => d.key === pos.toString())
+  if (i >= 0) PENDING_DOORS.splice(i, 1)
+}
 const isManneredDoor = (b) => b && /(_door|_fence_gate)$/.test(b.name) && b.name !== 'iron_door'
 bot.once('spawn', () => {
   try {
@@ -3319,6 +3323,7 @@ async function dropDown (dest, range, wanted) {
 async function persistentGoto (dest, range, wanted) {
   const deadline = Date.now() + 40000
   await getOut()
+  if (bot.vehicle) return { arrived: false, reason: 'I am riding', hint: '/fly off=1 lands and steps off' }
   await hopOut(dest)
   let r = await stagedGoto(dest, range, { wanted })
   while (!r.arrived && wanted() && INTERRUPTED.test(r.reason || '') && Date.now() < deadline) {
@@ -4334,6 +4339,7 @@ app.get('/lay', (req, res) => {
   try {
     const plan = JSON.parse(fs.readFileSync(require('path').join(process.cwd(), 'plans', require('path').basename(req.query.plan) + '.json')))
     const cells = plan.map(([x, y, z, name, how = {}]) => ({ at: new Vec3(x, y, z), name, how, fails: 0 }))
+    const rooted = req.query.stay === '1'
     const { id } = jobs.start(`lay ${req.query.plan}`, async (job) => {
       const empty = b => !b || /(^|_)air$/.test(b.name)
       const turned = (c, b) => /_stairs$/.test(c.name) && !!c.how.face && b.getProperties().facing[0].toUpperCase() !== c.how.face
@@ -4353,6 +4359,7 @@ app.get('/lay', (req, res) => {
         if (!open.length) break
         const cost = c => (c.name === 'air' ? 0 : 3) + c.fails * 8 + away(c)
         const near = open.filter(c => away(c) < 4.4 && !inMe(c) && braced(c) && canSeeBlock(c.at, 5)).sort((a, b) => cost(a) - cost(b))[0]
+        if (rooted && !near) break
         const next = near || open.sort((a, b) => cost(a) - cost(b))[0]
         try {
           if (!near) {
@@ -5312,6 +5319,7 @@ app.get('/use', async (req, res) => {
       await bot.equip(it, 'hand')
     }
     const eyeDist = bot.entity.position.offset(0, 1.62, 0).distanceTo(p.offset(0.5, 0.5, 0.5))
+    if (eyeDist > 4.2 && bot.vehicle) return err(res, new Error('out of reach from the saddle'))
     if (eyeDist > 4.2) await bot.pathfinder.goto(new goals.GoalNear(p.x, p.y, p.z, 2))
     await bot.lookAt(p.offset(0.5, 0.5, 0.5), true)
     // raw item-use (aim + right-click-the-item) for: liquids (fill), AIR targets (pour into a hole —
@@ -5336,6 +5344,7 @@ app.get('/use', async (req, res) => {
         if (req.query.face) await bot.lookAt(p.plus(spot), true)
         await bot.activateBlock(b, side, spot)
         await bot.waitForTicks(4)
+        if (req.query.hold) leaveOpen(p)
       } finally {
         if (shaping) bot.setControlState('sneak', false)
       }

@@ -1,6 +1,7 @@
 const { Vec3 } = require('vec3')
 
 const TICK = 50
+const DEG = Math.PI / 180
 const STILL = { forward: false, backward: false, left: false, right: false, jump: false, shift: false, sprint: false }
 
 module.exports = bot => {
@@ -15,11 +16,20 @@ module.exports = bot => {
   bot._client.on('set_passengers', ({ entityId, passengers }) => {
     const mount = bot.vehicle
     if (!mount || mount.id !== entityId || passengers.includes(bot.entity.id)) return
+    mount.passengers = (mount.passengers || []).filter(rider => rider.id !== bot.entity.id)
     bot.vehicle = null
     bot.emit('dismount', mount)
   })
 
   bot.on('dismount', () => { bot.physicsEnabled = true })
+
+  const heading = { onGround: false, flags: { onGround: false, hasHorizontalCollision: undefined } }
+  setInterval(() => {
+    if (!bot.vehicle || !bot.entity) return
+    const [yaw, pitch] = [(Math.PI - bot.entity.yaw) / DEG, -bot.entity.pitch / DEG]
+    if (heading.yaw !== yaw || heading.pitch !== pitch) bot._client.write('look', Object.assign(heading, { yaw, pitch }))
+    bot.emit('move', bot.entity.position)
+  }, 2 * TICK)
 
   async function mount (entity) {
     await bot.activateEntity(entity)
@@ -54,7 +64,7 @@ module.exports = bot => {
       bot._client.write('vehicle_move', { x: at.x, y: at.y, z: at.z, yaw: next.yaw, pitch: next.pitch || 0, onGround: false })
       bot.entity.position.set(next.seat.x, next.seat.y, next.seat.z)
       bot.entity.velocity.set(0, 0, 0)
-      bot.entity.yaw = Math.PI - next.yaw * Math.PI / 180
+      bot.entity.yaw = Math.PI - next.yaw * DEG
       due = Math.max(due + TICK, Date.now() - 4 * TICK)
       if (due > Date.now()) await rest(due - Date.now())
     }

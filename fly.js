@@ -3,10 +3,13 @@ const { Vec3 } = require('vec3')
 const THRUST = 0.05 * 5 / 3 * 3.9 * 0.05
 const DRAG = 0.91
 const TURN = 0.08
-const HALF_WIDTH = 1.999
-const RIDER_TOP = 5.4
+const CRUISE = THRUST / (1 - DRAG)
+const CLOSE = 5
+const FACES = { S: 0, W: 90, N: 180, E: 270 }
+const GAP = 0.002
+const GHAST = { half: 2, tall: 4 }
+const RIDER = { half: 0.3, tall: 1.8 }
 const SEAT = { ahead: 1.7, up: 3.4 }
-const BACK = 4
 const LOOK_AHEAD = [0.5, 1.3, 2.2, 3.2]
 const WAYS = [[0, 0], [35, 0], [0, 30], [0, -30], [65, 0], [0, 60], [0, -60], [90, 0], [35, 75], [35, -75], [0, 100], [0, -100], [-60, 0], [-90, 0]]
 const DEG = Math.PI / 180
@@ -15,29 +18,39 @@ const isGhast = e => e && e.name === 'happy_ghast'
 
 module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } }) => {
   const known = new Map()
+  let yaw = 0
 
-  function solid (x, y, z) {
+  function shapes (x, y, z) {
     const key = `${x},${y},${z}`
     if (!known.has(key)) {
       const block = bot.blockAt(new Vec3(x, y, z), false)
-      known.set(key, !block || block.boundingBox === 'block' || block.name === 'lava')
+      const whole = !block || block.name === 'lava'
+      known.set(key, whole ? [[0, 0, 0, 1, 1, 1]] : block.shapes)
     }
     return known.get(key)
   }
 
-  function fits (p) {
-    for (let y = Math.floor(p.y + 0.001); y < p.y + RIDER_TOP; y++) {
-      for (let x = Math.floor(p.x - HALF_WIDTH); x < p.x + HALF_WIDTH; x++) {
-        for (let z = Math.floor(p.z - HALF_WIDTH); z < p.z + HALF_WIDTH; z++) if (solid(x, y, z)) return false
+  function free ({ x, y, z }, { half, tall }) {
+    const [low, high] = [[x - half + GAP, y + GAP, z - half + GAP], [x + half - GAP, y + tall - GAP, z + half - GAP]]
+    const [from, to] = [low.map(Math.floor), high.map(Math.floor)]
+    for (let cx = from[0]; cx <= to[0]; cx++) {
+      for (let cy = from[1] - 1; cy <= to[1]; cy++) {
+        for (let cz = from[2]; cz <= to[2]; cz++) {
+          const cell = [cx, cy, cz]
+          if (shapes(cx, cy, cz).some(s => cell.every((c, i) => c + s[i] < high[i] && c + s[i + 3] > low[i]))) return false
+        }
       }
     }
     return true
   }
 
+  const seat = at => at.offset(-Math.sin(yaw * DEG) * SEAT.ahead, SEAT.up, Math.cos(yaw * DEG) * SEAT.ahead)
+  const fits = at => free(at, GHAST) && free(seat(at), RIDER)
+
   function openWay (at, wish, reach) {
     const heading = Math.atan2(wish.z, wish.x)
     const climb = Math.asin(Math.max(-1, Math.min(1, wish.y)))
-    const steps = LOOK_AHEAD.filter((d, i) => !i || d < reach)
+    const steps = [Math.min(reach, LOOK_AHEAD[0]), ...LOOK_AHEAD.slice(1).filter(d => d < reach)]
     for (const [lift, bend] of WAYS) {
       const pitch = Math.max(-90 * DEG, Math.min(90 * DEG, climb + lift * DEG))
       const way = new Vec3(Math.cos(pitch) * Math.cos(heading + bend * DEG), Math.sin(pitch), Math.cos(pitch) * Math.sin(heading + bend * DEG))
@@ -47,51 +60,60 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
   }
 
   function pilot (aim) {
-    let yaw = (Math.PI - bot.vehicle.yaw) / DEG
+    yaw = (Math.PI - bot.vehicle.yaw) / DEG
     let speed = new Vec3(0, 0, 0)
     let ticks = 0
     return (at, pushedBack) => {
       if (ticks++ % 40 === 0) known.clear()
       if (pushedBack) speed = new Vec3(0, 0, 0)
-      const { way, why, coast } = aim(at, speed)
+      const { way, why, pace, sidestep, face } = aim(at)
       if (why) return { why }
-      if (Math.hypot(way.x, way.z) > 0.05) yaw += turnTo(yaw, Math.atan2(-way.x, way.z) / DEG) * TURN
-      const [ahead, side] = [Math.cos(yaw * DEG), -Math.sin(yaw * DEG)]
-      const flat = Math.max(0, way.x * side + way.z * ahead)
-      if (!coast) speed = speed.offset(side * flat * THRUST, way.y * THRUST, ahead * flat * THRUST)
+      const heading = face ?? (sidestep || Math.hypot(way.x, way.z) < 0.05 ? yaw : Math.atan2(-way.x, way.z) / DEG)
+      yaw += turnTo(yaw, heading) * TURN
+      const push = way.scaled(pace).minus(speed)
+      if (!sidestep) {
+        const [ahead, side] = [Math.cos(yaw * DEG), -Math.sin(yaw * DEG)]
+        const flat = Math.max(0, push.x * side + push.z * ahead)
+        push.set(side * flat, push.y, ahead * flat)
+      }
+      speed = speed.plus(push.scaled(Math.min(1, THRUST / Math.max(push.norm(), 1e-6))))
       const to = [speed, new Vec3(speed.x, 0, speed.z), new Vec3(0, speed.y, 0)].map(v => at.plus(v)).find(fits) || at
       speed = to.minus(at).scaled(DRAG)
-      const pitch = -Math.asin(way.y) / DEG
-      return { at: to, yaw, pitch: pitch / 2, keys: { forward: !coast }, seat: to.offset(side * SEAT.ahead, SEAT.up, ahead * SEAT.ahead) }
+      return { at: to, yaw, pitch: -Math.asin(way.y) / DEG / 2, keys: { forward: push.norm() > 0.001 }, seat: seat(to) }
     }
   }
 
-  const toward = goal => pilot((at, speed) => {
+  const toward = (goal, near, face) => pilot(at => {
     const left = goal.minus(at)
     const far = left.norm()
-    if (far < 0.8) return { why: 'there' }
+    if (far < near) return { why: 'there' }
     const way = openWay(at, left.scaled(1 / far), far)
     if (!way) return { why: 'boxed in' }
-    return { way, coast: speed.norm() * DRAG / (1 - DRAG) > far }
+    return { way, pace: Math.min(CRUISE, far * (1 - DRAG)), sidestep: far < CLOSE, face: far < CLOSE ? face : undefined }
   })
 
   const down = () => {
     let last = Infinity
+    let resting = 0
     return pilot(at => {
-      if (last - at.y < 0.001 && !fits(at.offset(0, -0.2, 0))) return { why: 'landed' }
+      resting = last - at.y < 0.001 ? resting + 1 : 0
+      if (resting > 6) return { why: fits(at.offset(0, -0.2, 0)) ? 'held up' : 'landed' }
       last = at.y
-      return { way: new Vec3(0, -1, 0) }
+      return { way: new Vec3(0, -1, 0), pace: CRUISE / 2, sidestep: true }
     })
   }
 
-  function stepOff (from) {
-    const drop = (x, z) => {
-      for (let fall = 0; fall <= BACK + 1; fall++) if (solid(Math.floor(x), Math.floor(from.y - fall - 0.01), Math.floor(z))) return fall
+  function stepOff (top) {
+    const fall = (x, z) => {
+      for (let drop = 0; drop < 7; drop += 0.5) if (!free({ x, y: top.y - drop - 0.5, z }, RIDER)) return drop
       return Infinity
     }
-    return [...Array(16).keys()].map(i => i * Math.PI / 8)
-      .map(a => ({ x: Math.cos(a), z: Math.sin(a), fall: drop(from.x + Math.cos(a) * 3.2, from.z + Math.sin(a) * 3.2) }))
-      .sort((a, b) => a.fall - b.fall)[0]
+    const ways = [...Array(16).keys()].map(i => i * Math.PI / 8).map(a => {
+      const out = (GHAST.half + RIDER.half + 0.05) / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))
+      const path = [...Array(12).keys()].map(i => ({ x: top.x + Math.cos(a) * out * (i + 1) / 12, y: top.y, z: top.z + Math.sin(a) * out * (i + 1) / 12 }))
+      return { path, fall: path.every(p => free(p, RIDER)) ? fall(path[11].x, path[11].z) : Infinity }
+    })
+    return ways.sort((a, b) => a.fall - b.fall)[0]
   }
 
   async function land () {
@@ -102,12 +124,12 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
     bot.physicsEnabled = false
     try {
       await rest(150)
-      const top = steed.position.offset(0, BACK, 0)
-      const side = stepOff(top)
-      if (side.fall === Infinity) throw new Error('nothing to step onto here')
+      known.clear()
+      const { path, fall } = stepOff(steed.position.offset(0, GHAST.tall, 0))
+      if (fall === Infinity) throw new Error('nothing to step onto here')
       bot.entity.onGround = true
-      for (let out = 0; out < 3.2; out += 0.2) {
-        bot.entity.position.set(top.x + side.x * out, top.y, top.z + side.z * out)
+      for (const { x, y, z } of path) {
+        bot.entity.position.set(x, y, z)
         await rest(50)
       }
     } finally {
@@ -133,7 +155,7 @@ module.exports = (app, bot, { ok, err, ride: { rest, mount, dismount, steer } })
       const from = bot.vehicle.position.clone()
       const goal = new Vec3(...['x', 'y', 'z'].map(k => req.query[k] === undefined ? from[k] : parseFloat(req.query[k])))
       if (![goal.x, goal.y, goal.z].every(Number.isFinite)) return err(res, new Error('x, y and z must be numbers'))
-      const why = await steer(toward(goal), Math.min(100, parseFloat(req.query.seconds || '20')))
+      const why = await steer(toward(goal, parseFloat(req.query.near || '0.8'), FACES[req.query.face]), Math.min(100, parseFloat(req.query.seconds || '20')))
       ok(res, { why, moved: Math.round(from.distanceTo(bot.vehicle ? bot.vehicle.position : bot.entity.position)), pos: bot.entity.position, aboard: !!bot.vehicle })
     } catch (e) {
       bot.physicsEnabled = !bot.vehicle
