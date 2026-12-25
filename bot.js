@@ -4219,61 +4219,48 @@ async function crouchedOver (ref, place) {
   }
   try { return await place() } finally { if (crouch) bot.setControlState('sneak', false) }
 }
+const SIDES = {
+  N: new Vec3(0, 0, -1), S: new Vec3(0, 0, 1), E: new Vec3(1, 0, 0), W: new Vec3(-1, 0, 0), U: new Vec3(0, 1, 0), D: new Vec3(0, -1, 0)
+}
+async function layBlock ({ name, x, y, z, against, face, half, stay }) {
+  const it = bot.inventory.items().find(i => i.name === name)
+  if (!it) throw new Error(`no ${name} in inventory`)
+  const cell = new Vec3(x, y, z)
+  const tb = bot.blockAt(cell)
+  if (tb && tb.name !== 'air' && tb.boundingBox !== 'empty' && !isSoftCover(tb)) throw new Error(`cell occupied by ${tb.name}`)
+  const holds = b => b && b.boundingBox === 'block' && !isSoftCover(b)
+  const beside = side => ({ ref: bot.blockAt(cell.plus(side)), faceVec: side.scaled(-1) })
+  const wanted = SIDES[(against || '').toUpperCase()]
+  const { ref, faceVec } = wanted ? beside(wanted) : ['D', 'E', 'W', 'S', 'N', 'U'].map(k => beside(SIDES[k])).find(n => holds(n.ref)) || {}
+  if (!ref) throw new Error('nothing solid beside the target to place against')
+  if (!stay) await bot.pathfinder.goto(new goals.GoalNear(x, y, z, 3))
+  await clearSoftCover(cell)
+  await bot.equip(it, 'hand')
+  const faceDir = (face || '').toUpperCase()
+  if (!faceDir) {
+    await bot.lookAt(cell.offset(0.5, 0.5, 0.5), true)
+    return crouchedOver(ref, () => bot.placeBlock(ref, faceVec))
+  }
+  const compass = /^[NSEW]$/.test(faceDir) && SIDES[faceDir].scaled(16)
+  if (!compass) throw new Error('face must be N, S, E or W')
+  await bot.lookAt(new Vec3(x + 0.5 + compass.x, bot.entity.position.y + 1.6, z + 0.5 + compass.z), true)
+  await bot.waitForTicks(2)
+  stampOwnEdit({ x, y, z })
+  return crouchedOver(ref, () => bot._placeBlockWithOptions(ref, faceVec, { swingArm: 'right', forceLook: 'ignore', half: half || 'bottom' }))
+}
 app.get('/placeitem', async (req, res) => {
   try {
     const Vec3 = require('vec3').Vec3
-    const x = Math.floor(parseFloat(req.query.x)), y = Math.floor(parseFloat(req.query.y)), z = Math.floor(parseFloat(req.query.z))
-    const name = req.query.name
-    const it = bot.inventory.items().find(i => i.name === name)
-    if (!it) return err(res, new Error(`no ${name} in inventory`))
-    const tb = bot.blockAt(new Vec3(x, y, z))
-    if (tb && tb.name !== 'air' && tb.boundingBox !== 'empty' && !isSoftCover(tb)) return err(res, new Error(`cell occupied by ${tb.name}`))
-    // ref: prefer the block below (top-face place); else chain sideways off any solid
-    // neighbor — courses in mid-air (roof stairs, ridge lines) grow E/W from the gable
-    // ends with nothing underneath them.
-    let ref = bot.blockAt(new Vec3(x, y - 1, z))
-    let faceVec = new Vec3(0, 1, 0)
-    const against = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0], U: [0, 0, 1] }[(req.query.against || '').toUpperCase()]
-    if (against) {
-      const [dx, dz, dy = 0] = against
-      ref = bot.blockAt(new Vec3(x + dx, y + dy, z + dz))
-      faceVec = new Vec3(-dx, -dy, -dz)
-    } else if (!ref || ref.boundingBox !== 'block' || isSoftCover(ref)) {
-      ref = null
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nb = bot.blockAt(new Vec3(x + dx, y, z + dz))
-        if (nb && nb.boundingBox === 'block' && !isSoftCover(nb)) { ref = nb; faceVec = new Vec3(-dx, 0, -dz); break }
-      }
-      if (!ref) return err(res, new Error('nothing solid below or beside the target to place against'))
-    }
-    if (!req.query.stay) await bot.pathfinder.goto(new goals.GoalNear(x, y, z, 3))
-    await clearSoftCover(new Vec3(x, y, z))
-    await bot.equip(it, 'hand')
-    // face= (07-14): deliberate orientation for stairs & other facing blocks. The server derives
-    // `facing` from the placer's yaw at click time (high side follows the gaze), so face=N means
-    // "steps ascend toward north." We aim the body at a far compass point, then click with
-    // forceLook:'ignore' so _genericPlace doesn't re-aim at the reference face and clobber it.
-    const faceDir = (req.query.face || '').toUpperCase()
-    if (faceDir) {
-      const FD = { N: [0, -16], S: [0, 16], E: [16, 0], W: [-16, 0] }[faceDir]
-      if (!FD) return err(res, new Error('face must be N, S, E or W'))
-      await bot.lookAt(new Vec3(x + 0.5 + FD[0], bot.entity.position.y + 1.6, z + 0.5 + FD[1]), true)
-      await bot.waitForTicks(2)  // rotation PACKET goes out on the next physics tick — click too
-                                 // fast and the server orients the stair by the stale rotation
-                                 // (calibration row proved it: each stair wore the PREVIOUS aim)
-      stampOwnEdit({ x, y, z })  // _placeBlockWithOptions bypasses the wrapped bot.placeBlock, stamp by hand
-      await crouchedOver(ref, () => bot._placeBlockWithOptions(ref, faceVec, { swingArm: 'right', forceLook: 'ignore', half: req.query.half || 'bottom' }))
-    } else {
-      await bot.lookAt(new Vec3(x + 0.5, y + 0.5, z + 0.5), true)
-      await crouchedOver(ref, () => bot.placeBlock(ref, faceVec))
-    }
+    const [x, y, z] = ['x', 'y', 'z'].map(axis => Math.floor(parseFloat(req.query[axis])))
+    const { name, against, face, half, stay } = req.query
+    await layBlock({ name, x, y, z, against, face, half, stay })
     // ?then=blockat (bones_ham, 07-21): fold act+verify into one trip. Scoped fairness —
     // you may always verify the one cell you just acted on (you clicked its neighbor with
     // line of sight); this also cures the close-range /blockat blindness for self-checks.
     const verify = (req.query.then === 'blockat')
       ? (() => { const b = bot.blockAt(new Vec3(x, y, z)); return { name: b ? b.name : '?', at: { x, y, z } } })()
       : undefined
-    ok(res, { placed: name, at: { x, y, z }, face: faceDir || undefined, verify })
+    ok(res, { placed: name, at: { x, y, z }, face: face && face.toUpperCase(), verify })
   } catch (e) {
     // then=blockat turns the notorious blockUpdate FALSE-FAIL (the block stands, the
     // event never fired) into an honest answer: the error AND what the cell holds now.
@@ -4287,6 +4274,59 @@ app.get('/placeitem', async (req, res) => {
     }
     err(res, e)
   }
+})
+
+class GoalReach extends goals.Goal {
+  constructor (cell) { super(); this.cell = cell }
+  heuristic (node) { return Math.max(0, Math.hypot(node.x - this.cell.x, node.z - this.cell.z) - 2) }
+  isEnd (node) {
+    const { x, y, z } = this.cell
+    const flat = Math.hypot(node.x - x, node.z - z)
+    return flat > 0.9 && Math.hypot(flat, node.y + 1.62 - y - 0.5) < 3.9
+  }
+}
+app.get('/lay', (req, res) => {
+  try {
+    const plan = JSON.parse(fs.readFileSync(require('path').join(process.cwd(), 'plans', require('path').basename(req.query.plan) + '.json')))
+    const cells = plan.map(([x, y, z, name, how = {}]) => ({ at: new Vec3(x, y, z), name, how, fails: 0 }))
+    const { id } = jobs.start(`lay ${req.query.plan}`, async (job) => {
+      const empty = b => !b || /(^|_)air$/.test(b.name)
+      const done = c => { const b = bot.blockAt(c.at); return c.name === 'air' ? empty(b) : !!b && b.name === c.name }
+      const eye = () => bot.entity.position.offset(0, 1.62, 0)
+      const away = c => eye().distanceTo(c.at.offset(0.5, 0.5, 0.5))
+      const inMe = c => { const me = bot.entity.position; return Math.abs(c.at.x + 0.5 - me.x) < 0.8 && Math.abs(c.at.z + 0.5 - me.z) < 0.8 && c.at.y > me.y - 1.1 && c.at.y < me.y + 1.9 }
+      const braced = c => c.name === 'air' || !empty(bot.blockAt(c.at)) || Object.values(SIDES).some(side => bot.blockAt(c.at.plus(side))?.boundingBox === 'block')
+      const missing = new Set()
+      let left = cells.filter(c => !done(c)), laid = 0
+      while (left.length && !job.cancelled) {
+        const open = left.filter(c => c.fails < 4 && !missing.has(c.name))
+        if (!open.length) break
+        const cost = c => (c.name === 'air' ? 0 : 3) + c.fails * 8 + away(c)
+        const near = open.filter(c => away(c) < 4.4 && !inMe(c) && braced(c) && canSeeBlock(c.at, 5)).sort((a, b) => cost(a) - cost(b))[0]
+        const next = near || open.sort((a, b) => cost(a) - cost(b))[0]
+        try {
+          if (!near) {
+            await Promise.race([bot.pathfinder.goto(new GoalReach(next.at)), new Promise(resolve => setTimeout(resolve, 9000))])
+            safeStop()
+            if (!(away(next) < 4.4 && !inMe(next) && canSeeBlock(next.at, 5))) { next.fails++; continue }
+          }
+          const there = bot.blockAt(next.at)
+          if (!empty(there) && there.boundingBox === 'block') { await equipPickFor(there.name); await bot.dig(there) }
+          if (next.name !== 'air') {
+            if (!bot.inventory.items().some(i => i.name === next.name)) { missing.add(next.name); continue }
+            await layBlock({ name: next.name, x: next.at.x, y: next.at.y, z: next.at.z, stay: true, ...next.how }).catch(e => { if (!done(next)) throw e })
+          }
+          if (done(next)) laid++; else next.fails++
+        } catch (e) { next.fails++; next.why = e.message.slice(0, 60) }
+        left = left.filter(c => !done(c))
+        job.progress(`${laid} laid, ${left.length} left`)
+      }
+      const short = {}
+      for (const c of left) if (missing.has(c.name)) short[c.name] = (short[c.name] || 0) + 1
+      return { laid, left: left.length, short, stuck: left.filter(c => !missing.has(c.name)).slice(0, 12).map(c => [c.at.x, c.at.y, c.at.z, c.name, c.why || 'cannot reach']) }
+    })
+    ok(res, { job: id, cells: cells.length })
+  } catch (e) { err(res, e) }
 })
 
 // /sign?x=&y=&z=&text=&face=&item= — place a sign and WRITE it, one motion (07-17, the attic
@@ -5209,9 +5249,6 @@ app.get('/passages', (req, res) => {
 // on the block. Unlocks the whole interaction layer: till (hoe), sow (seeds), bone meal, fill/pour
 // bucket, open/close doors, shear sheep... For liquids (no activatable block) it aims and uses the
 // held item instead. Walks closer only if out of arm's reach (digat's lesson).
-const SIDES = {
-  N: new Vec3(0, 0, -1), S: new Vec3(0, 0, 1), E: new Vec3(1, 0, 0), W: new Vec3(-1, 0, 0), U: new Vec3(0, 1, 0), D: new Vec3(0, -1, 0)
-}
 app.get('/use', async (req, res) => {
   try {
     const p = new Vec3(Math.floor(parseFloat(req.query.x)), Math.floor(parseFloat(req.query.y)), Math.floor(parseFloat(req.query.z)))

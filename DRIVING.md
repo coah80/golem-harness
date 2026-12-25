@@ -135,6 +135,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 | `/tidy`      | `dry`                               | Mine back every scaffold block the pathfinder/bridging left; `dry=1` counts. |
 | `/craft`     | `item count`                        | Craft (walks to a table within 16, or places+reclaims one). |
 | `/place`     | `name`                              | Place a block on an open spot beside you. |
+| `/lay`       | `plan`                              | **Job.** Build from `plans/<plan>.json`, a list of `[x, y, z, block, {face, half, against}]`. Digs what is in the way, `air` clears a cell. Ends with what is missing or out of reach; run it again after fixing that. |
 | `/placeitem` | `name x y z face`                   | Place at an exact coordinate; `face=N\|S\|E\|W` sets stair ascend direction. |
 | `/sign`      | `x y z text face item`              | Place a sign AND write it (one editable moment). `text` URL-encoded, `\|` splits lines (≤4, ~15 chars); `face` aims a standing sign; sideways-only reference = wall sign. |
 | `/digat`     | `x y z`                             | Dig one specific block (auto-upgrades pick tier so drops aren't destroyed). |

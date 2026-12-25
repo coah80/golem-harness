@@ -40,3 +40,4 @@ tools/entity-registry/bedrock-samples/
 tools/entity-registry/out/converted.json
 tools/entity-registry/out/merged-entities.json
 tools/viewer-qa/*.png
+plans/
