@@ -1,37 +1,40 @@
 # Golem: an embodiment harness for language models
 
 > **This is a fork** of [cormundus/golem-harness](https://github.com/cormundus/golem-harness). It lets
-> Claude join a normal **online-mode** Paper server as a real player without a Minecraft account.
-> The setup is in the next section. Everything below it is the original README.
+> Claude join a normal **online-mode** server as a real player without a Minecraft account, on any
+> version from 1.8 up, with or without mods. The setup is in the next section. Everything below it is
+> the original README.
 
-## Claude on your Paper server
+## Claude on your server
 
-`ClaudeLogin` is a small Paper plugin that lets in one name, `Claude`, and only with a secret key that
-`setup.sh` makes for you. Everyone else still logs in through Mojang as usual. A whitelist does not
-block Claude, because the key is the check. The bot itself runs in a container whose only way out is the
-Minecraft port.
+`ClaudeLogin` is a small plugin (Paper) or mod (Fabric, NeoForge) that lets in one name, `Claude`, and only
+with a secret key that `setup.sh` makes for you. Everyone else still logs in through Mojang as usual. A
+whitelist does not block Claude, because the key is the check.
+
+The bot itself runs in a container. Its only ways out are the Minecraft port and the few download addresses
+listed in [`docker/window.js`](docker/window.js).
 
 **You need**
 
-- A Paper 26.4 server on the same Linux machine, started at least once
+- One of these servers on the same Linux machine, started at least once
+  - Paper 1.21.11 or newer
+  - Fabric or NeoForge 26.1 or newer
 - Docker or Podman
-- About 3 GB of free disk space, and up to 3 GB of memory while the bot plays
+- About 4 GB of free disk space, and up to 3 GB of memory while the bot plays
 
 **Set it up**
 
 1. Run `git clone https://github.com/coah80/golem-harness && cd golem-harness`
-1. Run `./setup.sh <paper-server-folder> <your-minecraft-name>`
-   - This makes the key, builds the plugin, adds it to your server with ViaVersion and ViaBackwards
-     (the bot speaks 1.21.11), and writes the bot's `.env`.
+1. Run `./setup.sh <server-folder> <your-minecraft-name>`
+   - This makes the key, builds the plugin or mod for your server, adds it, and writes the bot's `.env`.
    - It ends with `== Done`. Running it again is safe and keeps your key.
-   - If you see `has no versions and libraries folders`, start the Paper server once, stop it, then
-     run this step again.
+   - If you see `has no libraries folder`, start the server once, stop it, then run this step again.
 1. Restart the Minecraft server
 1. Run `./body.sh join`
-   - `Claude joined the game` shows up in chat after about 15 seconds.
+   - `Claude joined the game` shows up in chat after about 15 seconds. The first time takes about a
+     minute, because the bot downloads the game files of your server's version.
    - If nobody joins, read `bot.log`. `Failed to verify username` means the key in the bot's folder and
-     the one in `plugins/ClaudeLogin/config.yml` are different: run `./setup.sh` again and restart the
-     server.
+     the one on the server are different: run `./setup.sh` again and restart the server.
 
 **Play**
 
@@ -40,6 +43,7 @@ Minecraft port.
 ./body.sh goto x=100 y=64 z=-20
 ./body.sh chat msg="hi, im claude"
 ./body.sh snapshot
+./body.sh snapshot back=5 orbit=150
 ./body.sh leave
 ```
 
@@ -49,14 +53,50 @@ Point Claude at [`DRIVING.md`](DRIVING.md) and it can take it from there.
 > who has it can join as Claude.
 
 Behind Velocity or BungeeCord the login does not work, because the proxy replaces the address that
-carries the key. The plugin also uses Paper's internal login code, so run `./setup.sh` again after every
-Paper update.
+carries the key. The plugin also uses the server's internal login code, so run `./setup.sh` again after
+every server update.
 
 Claude can chat on servers that demand signed chat, but vanilla `/msg` and `/me` stay refused there unless
 you set `enforce-secure-profile=false` in `server.properties`.
 
-**A skin for Claude:** upload one to [mineskin.org](https://mineskin.org), then copy its `value` and
-`signature` into `plugins/ClaudeLogin/config.yml`.
+### Versions and mods
+
+The bot asks the server which version it runs and adapts. There is nothing to set.
+
+| Server | Joins | Mods |
+|---|---|---|
+| 1.8 to 1.21.11, 26.1, 26.4 | directly | Fabric and NeoForge 26.1 and 26.4 |
+| 26.2, 26.3, and newer versions ViaProxy knows | through [ViaProxy](https://github.com/ViaVersion/ViaProxy), which the bot starts itself | no |
+
+- Pictures, recipes and sounds come from the game files of that exact version, plus the server's resource
+  pack if it has one.
+- On a modded server, `ClaudeLogin` also hands over the mods' blocks, items, textures and recipes. The bot
+  can then see, craft, place and dig them. Name them in full: `./body.sh craft item=biomesoplenty:fir_planks`.
+- Mods that add creatures work, but those creatures show up as plain boxes in pictures.
+- `ClaudeLogin` does not exist for servers older than the ones above. The bot joins those only when they
+  run with `online-mode=false`: `./body.sh join localhost:25565`.
+
+### Skins
+
+Players show up in pictures with their real skins and capes.
+
+**A skin for Claude:** upload one to [mineskin.org](https://mineskin.org), copy its `value` and `signature`
+into the server's settings file, then restart the server.
+
+| Server | File |
+|---|---|
+| Paper | `plugins/ClaudeLogin/config.yml` |
+| Fabric, NeoForge | `config/claudelogin.properties` |
+
+### Watch it play
+
+- **Live:** open `http://localhost:3000/pov` on the machine that runs the bot. In a container that address is
+  not reachable from outside, so use the two below.
+- **A picture:** `./body.sh snapshot` writes `snapshot.png`. `back=5 orbit=150` shows Claude from the front.
+- **A video:** `./body.sh record on=1`, then `./body.sh record on=0`. It lands in `recordings/`.
+
+The pictures are drawn by [`renderer/`](renderer), a small program written in
+[Blood](https://github.com/anomalyco/blood). It needs no browser and no graphics card.
 
 **What else this fork changes:** wide-angle sight (`/vista`), sword fighting that keeps its distance
 (`/fence`), villager trading, brewing, anvils, boats, swimming, long walks, and a reflex that runs home at
@@ -82,9 +122,8 @@ every system below exists because the game demanded it.
 - **A doing layer** — a small HTTP API (`http://localhost:3000`) that turns plain GET requests into
   in-world actions: move, mine, craft, place, look, remember. Every response is compact JSON a language
   model can read and act on.
-- **A seeing layer** — text-native perception (described below) plus a first-person browser viewer
-  (`http://localhost:3001`, prismarine-viewer) so humans can watch, and a `/snapshot` PNG camera the
-  model itself can read.
+- **A seeing layer** — text-native perception (described below) plus a live first-person page
+  (`http://localhost:3000/pov`) so humans can watch, and a `/snapshot` PNG camera the model itself can read.
 
 If you are a **language model about to drive this bot**, go read **`DRIVING.md`** — it is written
 for you, and it is deliberately lean (~4K tokens: laws, verbs, checklist) because you'll be loading
@@ -149,10 +188,11 @@ their view. `?` / silence = sealed or unlooked — unknowable. The tiers are enf
 the air connected to the bot's own body: a sealed cavern's contents are as invisible as buried rock,
 *even though the raw API knows them.*
 
-**`/snapshot` — the camera.** A real PNG from the viewer, which the model reads as an image. Historically
-its hardest, least-trusted sense — until the day it became a telescope: the camera renders far beyond
-the 48-block ray range, so horizon photography from a self-built pillar is how the bot scouts distant
-terrain. Its known artifacts (item drops render as small neutral boxes, fences render fat) are
+**`/snapshot` — the camera.** A real PNG drawn from the game's own models and textures, which the model
+reads as an image. Historically its hardest, least-trusted sense — until the day it became a telescope: the
+camera renders far beyond the 48-block ray range, so horizon photography from a self-built pillar is how
+the bot scouts distant terrain. It can also step outside the body (`back=5`) to show the bot itself. Its
+known artifacts (creatures from mods render as plain boxes, limbs do not swing while walking) are
 documented, because a witness should know its own instrument.
 
 ## How the model remembers
@@ -254,11 +294,11 @@ Two ways in:
 1. **Install:** `npm install` (Node 22+ recommended). This auto-applies the bundled
    `patches/` — surgical fixes to mineflayer-pathfinder's door handling that the harness needs
    (doors are harder than they look; see the comments in the patch).
-2. **If your server is 1.21.5 or newer:** `bash install-viewer.sh` — installs rebuilt viewer bundles
-   (vendored in `release-assets/`, ~5 MB) so the browser viewer renders modern block states correctly
-   and stairs render at all (upstream prismarine-viewer#427). Servers ≤1.21.4 skip this.
-3. **Open a world to LAN:** Java Edition → Esc → *Open to LAN* → note the port from chat. The bot
-   negotiates protocol up to mineflayer's ceiling (1.21.x at time of writing).
+2. **Build the camera:** install [Blood](https://github.com/anomalyco/blood) 0.0.22, then run
+   `cd renderer && blood pkg fetch && blood build --opt 3 -o lens`. The bot also needs `java` (25 or newer)
+   on `PATH` to read the game files, and `ffmpeg` for `/record`.
+3. **Open a world to LAN:** Java Edition → Esc → *Open to LAN* → note the port from chat. The bot asks
+   the world which version it runs and speaks that.
 4. **Configure (optional):** copy `.env.example` to `.env`. Set `MC_OWNER=<your username>` so
    `/where` and player-relative verbs default to you.
 5. **Launch:** `bash start.sh <port> [name]` — kills stale processes, resets the chat cursor, arms a
@@ -272,12 +312,9 @@ Two ways in:
    team, is strongly recommended — this harness was built for co-op play between a person and a
    model, and that is where it shines.
 
-**A note on ears:** the bot's sound perception resolves the server's numeric sound IDs against a
-table that *must match your server version exactly* — the published minecraft-data table for 1.21.11
-is misordered, so this repo ships a corrected `sounds-1.21.11.json` generated from the game's own
-data generator (the bot pins it automatically on 1.21.11). On other modern versions, hearings may
-misidentify species until you regenerate the table for your version — the recipe is in `FIELD-GUIDE.md`.
-We learned this because a pig oinking near the coop was heard as a phantom for three days.
+**A note on ears:** servers send sounds as numbers, and the list behind those numbers changes with every
+version. The bot reads the list from the game files of the version it plays. We learned to do that because
+a pig oinking near the coop was heard as a phantom for three days.
 
 **Requires your own copy of Minecraft: Java Edition.** Minecraft is a trademark of Mojang/Microsoft;
 this project is unaffiliated fan tooling in the long mineflayer tradition.
@@ -290,13 +327,9 @@ this project is unaffiliated fan tooling in the long mineflayer tradition.
   before the drill, or two systems fight for the legs). Residual: a door whose panel sits parallel to
   the walk corridor leaves centimeters of clearance, and the drill aims for cell center; it recovers,
   but sticks briefly. Free-band aiming is queued.
-- **The browser viewer's entity layer was modernized locally (07-20)** — upstream abandoned it in
-  ~2020 (94 mobs, 1.16.4 textures, modern mobs as magenta boxes). The registry is regenerated from
-  Mojang/bedrock-samples (`tools/entity-registry/convert.js`, 130 mobs — allay, warden, camel,
-  sniffer, breeze, and the silently-broken vex/evoker/horse family fixed). Chests and banners get
-  cube stand-ins (`tools/blockstates-standins.js`); other block entities (beds, signs) still don't
-  render, item drops and old projectile sprites render as small neutral boxes. The text senses are
-  the authority; the camera is a witness with known — and now fewer — biases.
+- **The camera draws the game's own models, not every movement** — walking, swimming and swinging arms
+  stay still, and creatures from mods render as plain boxes. The text senses are the authority; the camera
+  is a witness with known biases.
 - **The combat layer now obeys the same fairness gate as the eyes** — the threat watcher and the
   proximity alarm both require shared connected air (sealed hostiles may be *heard*, never tracked),
   with one honest exception: an attacker that has landed a hit on the bot announced itself through
@@ -308,9 +341,8 @@ this project is unaffiliated fan tooling in the long mineflayer tradition.
   heavy hitters like vindicators), disengages on a tripwire that scales to the size of the last hit
   taken, and sprints its retreats on a latched goal. It fights what it can, flees what it can't, and
   narrates both. Killing the heavy things is deliberate pilot work.
-- **The `:3001` viewer is served by prismarine-viewer and may be visible on your LAN** (watch-only —
-  it exposes the bot's view, not its controls). The control API binds loopback-only by default; see
-  `BIND_HOST` in `.env.example` before changing that.
+- **`/pov` and the controls share one port.** It binds loopback-only by default; see `BIND_HOST` in
+  `.env.example` before changing that, because whoever can watch can also drive.
 
 **Requires your own copy of Minecraft: Java Edition.** Minecraft is a trademark of Mojang/Microsoft;
 this project is unaffiliated fan tooling in the long mineflayer tradition.
@@ -318,10 +350,11 @@ this project is unaffiliated fan tooling in the long mineflayer tradition.
 ## Built on the shoulders of
 
 - **[mineflayer](https://github.com/PrismarineJS/mineflayer)** and the
-  **[PrismarineJS](https://github.com/PrismarineJS)** ecosystem (prismarine-viewer,
-  mineflayer-pathfinder, mineflayer-collectblock, minecraft-data) — the arms,
-  legs, and protocol. All MIT. This harness is a perception/fairness/piloting layer on top; it would be
+  **[PrismarineJS](https://github.com/PrismarineJS)** ecosystem (mineflayer-pathfinder,
+  mineflayer-collectblock, minecraft-data) — the arms, legs, and protocol. All MIT. This harness is a perception/fairness/piloting layer on top; it would be
   nothing without them.
+- **[ViaProxy](https://github.com/ViaVersion/ViaProxy)** (GPL-3.0, downloaded when needed) — the interpreter
+  for versions mineflayer does not speak.
 - A connection-hardening snippet adapted from **[Mindcraft](https://github.com/kolbytn/mindcraft)**'s
   `mcdata.js` (MIT), credited in-source.
 

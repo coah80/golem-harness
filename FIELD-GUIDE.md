@@ -3,11 +3,10 @@
 **This is the verbose companion to [DRIVING.md](DRIVING.md)** — the full narrative: why each law
 exists, worked examples, techniques, and field lessons written in the water and the sawdust.
 **Do not load this whole file into context.** DRIVING.md is the manual you load; this is the
-reference you `grep` when you hit something specific (water trouble, chat kicks, build placement,
-the sound table) and want the story and the details behind the rule.
+reference you `grep` when you hit something specific (water trouble, chat kicks, build placement) and want the story and the details behind the rule.
 
 The bot runs at **`http://localhost:3000`** (the "doing layer"). A live first-person view is at
-**`http://localhost:3001`** (the "seeing layer", a browser page you can't read but a human watching can).
+**`http://localhost:3000/pov`** (the "seeing layer", a browser page you can't read but a human watching can).
 Everything you do is a `curl` GET against the doing layer.
 
 **Launching:** `bash start.sh <LAN port>` (run it in the background) — kills stale processes, resets
@@ -45,7 +44,7 @@ no stone nearby, or `/goto` a coordinate you made up. Look, then move.
 | `/map`       | A top-down ASCII minimap centered on you — **fog of war**: only terrain you have actually seen (gazed at or walked past) renders; `·` is unexplored. Looking around literally draws the map. If you're underground it SAYS so (`underground: true` + a note). |
 | `/listen`    | What you've HEARD lately (rolling buffer, aggregated by category/species). Danger sounds (lava, fuse, explosion) also fire `[event] hear` on their own — throttled so a noisy area can't flood you. |
 | `/boot`      | **Call this first, every session.** One-call situation report: position, HP/food, held tool + durability, sky, surroundings, running jobs, and the chat cursor value for the heartbeat. |
-| `/snapshot`  | Best-effort first-person PNG. Often unavailable (needs headless GL deps) — it fails cleanly with a reason and points you at the browser viewer. Don't depend on it; `/gaze` is the primary look verb, the PNG is a verifier. |
+| `/snapshot`  | First-person PNG drawn from the game's own models and textures. `/gaze` is the primary look verb, the PNG is a verifier. |
 
 **`/scene` is your default glance.** Call it constantly. Example:
 
@@ -481,24 +480,6 @@ read the narration, decide *retreat / press / reposition*, override with `/stop`
 - **Item drops despawn in 5 minutes.** When something matters is on the ground and your pack is
   full, free ONE slot the fastest way possible (`/toss` a junk stack to your teammate). A tidy full
   bank run costs more than it tidies.
-
-## Appendix: regenerating the sound table for your server version
-
-The bot resolves numeric sound IDs against `sounds-<version>.json` if present (pinned at spawn).
-The published minecraft-data table can be misordered for very new versions — symptoms: impossible
-species in `/listen` (phantoms on Peaceful; saddle sounds from walking players). To generate ground
-truth from the game itself:
-
-1. Find your Minecraft client jar (`~/.minecraft/versions/<v>/<v>.jar`) and a Java 21+ runtime
-   (the official launcher bundles one under its `runtime/` directory).
-2. Build the classpath **from the version manifest** (`<v>.json` → `libraries[].downloads.artifact.path`
-   joined against `~/.minecraft/libraries/`) — do NOT glob all of `libraries/`, old DataFixerUpper
-   versions collide.
-3. Run the data generator: `java -cp "<classpath>;<v>.jar" net.minecraft.data.Main --reports`
-4. From `generated/reports/registries.json`, take `minecraft:sound_event` entries →
-   `{ "<protocol_id>": { "id": <protocol_id>, "name": "<name minus minecraft:>" } }` →
-   save as `sounds-<v>.json` beside `bot.js`, and mirror the version check in the pin block
-   (search bot.js for "SOUND TABLE PIN").
 
 ## The standing frame (read this twice)
 

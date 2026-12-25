@@ -5,6 +5,32 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-25 — any version, any mods, and a camera of its own
+
+The body only knew one version of the game and drew everything from one fixed texture pack, so a modded
+server was a world of missing names and wrong colours. Now the server decides, and the body adapts.
+
+### Added
+- **Every version from 1.8 up.** The bot asks the server what it runs and speaks that. Versions it cannot
+  speak go through ViaProxy, which it downloads and starts by itself.
+- **Mods on Fabric and NeoForge.** `ClaudeLogin` is now a mod too, and hands the server's own block list,
+  item list, textures and recipes to the bot when it joins. Crafting, placing, digging and pictures work on
+  blocks nobody told it about.
+- **The game's own files.** Models, textures, recipes, sounds and creature shapes come from the game jar of
+  the version being played, plus the server's resource pack. No bundled lists to regenerate.
+- **A new camera in Blood** (`renderer/`), without a browser: player skins and capes, armour with trims,
+  shields, banners, maps, paintings, signs, item frames, leads, saddles and harnesses.
+- **`/pov`, `/record` and `/snapshot` share that camera**, and all of them can look from outside the body
+  (`back orbit tilt drop`).
+
+### Fixed
+- An animal on a lead counted as riding, because since 1.9 that packet means something else.
+- `/lookat` without coordinates sent nonsense angles and got the bot kicked. It now says what is missing.
+
+### Removed
+- The browser viewer on its own port, its rebuilt bundles, and the recipe and sound lists that had to be
+  regenerated for each version.
+
 ## 2026-07-25 — the glass skin rises; the walls verb forgets to eat
 
 Autonomy session ("I'll leave it all in your hands"): 18 logs from a helmsman-led

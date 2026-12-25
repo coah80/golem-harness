@@ -6,7 +6,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 [FIELD-GUIDE.md](FIELD-GUIDE.md): don't load it whole; `grep` it when you hit something specific.
 
 - Control API: **`http://localhost:3000`** (all HTTP GET, JSON out, `ok` boolean). A human can watch
-  first-person at `:3001`; you can't read that page and don't need it.
+  first-person at `/pov`; you can't read that page and don't need it.
 - Round-trip savers (pilot ergonomics, fairness untouched): **`?brief=1`** on any endpoint strips
   null fields from the reply (empty arrays survive — `[]` means *looked and clear*, silence means
   *didn't look*); **`?then=blockat`** on `/placeitem` and `/digat` folds the law-18 verify into the
@@ -133,7 +133,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 | `/pillar`    | `height`                            | Jump-and-place vertical access, UP only (descend by digging under your own feet). |
 | `/bridging`  | `on`                                | Arm/disarm deliberate scaffold placement for gap crossings; `/tidy` reclaims. |
 | `/tidy`      | `dry`                               | Mine back every scaffold block the pathfinder/bridging left; `dry=1` counts. |
-| `/craft`     | `item count`                        | Craft (walks to a table within 16, or places+reclaims one). Knows the recipes in `recipes.json`; after a server update run `tools/learn-recipes.js <paper jar>`. |
+| `/craft`     | `item count`                        | Craft (walks to a table within 16, or places+reclaims one). Knows every recipe of the server's version, mods included. |
 | `/place`     | `name`                              | Place a block on an open spot beside you. |
 | `/lay`       | `plan stay=1`                       | **Job.** Build from `plans/<plan>.json`, a list of `[x, y, z, block, {face, half, against, keep}]`. Digs what is in the way, `air` clears a cell, `keep` fills the cell only if it is empty. `stay=1` lays only what is in reach from where you stand. Ends with what is missing or out of reach; run it again after fixing that. |
 | `/placeitem` | `name x y z face`                   | Place at an exact coordinate; `face=N\|S\|E\|W` sets stair ascend direction. |
@@ -202,6 +202,9 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/unequip`   | `slot`                              | Take off `head`, `torso`, `legs`, `feet` or `off-hand`. |
 | `/recount`   | —                                   | Resync the bag when counts look wrong. |
 
+Names from mods need their full form everywhere: `biomesoplenty:fir_planks`, not `fir_planks`. Vanilla
+names stay bare. Creatures from mods are listed by name but look like boxes in pictures.
+
 Older verbs gained: `withdraw`/`deposit` take `x y z` of the chest, `digat` takes `silk=1` or
 `ench=fortune`, `toss` takes `slot`, `goto` takes `seconds`, every moving verb takes `world=the_nether` and
 refuses when you are somewhere else, `dig_tunnel` bridges gaps instead of stopping
@@ -226,7 +229,8 @@ catch fire or when the last one runs out next to lava. Toggle them with `/reflex
 | `/find`     | `name count radius sense xray` | Nearest matching blocks (fuzzy names), exposed+LOS only. `sense=1` adds air-connected hits tagged `inSight`. |
 | `/entities` | `radius all`      | Nearby entities (`wearing` for armour stands, `holds` for item frames), fairness-gated (sealed-behind-rock = imperceptible; `all=1` debug). Perception = shared air ≤~34, open sky, or a clear eye-ray — `radius=128` is real sight across caverns/terrain; the server stops tracking mobs past ~128 anyway. |
 | `/listen`   | `window`          | Aggregated recent sounds (ears hear through walls fairly; danger tier self-announces). |
-| `/snapshot` | `wait w h back orbit tilt drop` | Best-effort first-person PNG (aim with `/lookat` first). `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me drawn in from `skin.png`. The camera outranges the gaze — but it's a witness with biases; verify with block data. |
+| `/snapshot` | `w h hud back orbit tilt drop fresh` | A PNG of what you see (aim with `/lookat` first). `hud=1` adds hearts, hotbar and chat. `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me in the picture. `settled:false` = some terrain had not arrived yet. The camera outranges the gaze — but it's a witness with biases; verify with block data. |
+| `/record` | `on w h label back orbit tilt drop` | `on=1` films, `on=0` cuts and names the file in `recordings/`. Same camera moves as `/snapshot`. |
 | `/pulse`    | `since`           | Change-gated ambient narrator (pull). |
 
 ### 🧱 Building — structures
@@ -254,8 +258,8 @@ catch fire or when the last one runs out next to lava. Toggle them with `/reflex
 4. `/scene` + `/map?radius=12` → orient. 5. Re-`/equip` your good tool (law 15).
 6. Then the loop forever: **query → act → verify → remember.**
 
-When something goes wrong in a *specific* way — water, chat kicks, build placement, tool wear, the
-sound table, combat choreography — `grep` [FIELD-GUIDE.md](FIELD-GUIDE.md) for the topic. The story
+When something goes wrong in a *specific* way — water, chat kicks, build placement, tool wear, combat
+choreography — `grep` [FIELD-GUIDE.md](FIELD-GUIDE.md) for the topic. The story
 of why the rule exists is usually the fastest way to apply it right.
 
 Play like a careful blind explorer with a good map and a good memory. Good luck out there.
