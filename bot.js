@@ -5287,7 +5287,7 @@ app.get('/use', async (req, res) => {
       await new Promise(r => setTimeout(r, 300))
       try { bot.deactivateItem() } catch (e) {}
     } else {
-      const shaping = /_(hoe|shovel|axe)$/.test(bot.heldItem ? bot.heldItem.name : '')
+      const shaping = !/_shelf$/.test(b.name) && /_(hoe|shovel|axe)$/.test(bot.heldItem ? bot.heldItem.name : '')
       if (shaping) {
         bot.setControlState('sneak', true)
         await bot.waitForTicks(2)
@@ -5295,7 +5295,8 @@ app.get('/use', async (req, res) => {
       try {
         const side = SIDES[String(req.query.face || 'U').toUpperCase()]
         if (!side) throw new Error('face is one of N S E W U D')
-        const spot = new Vec3(0.5, 0.5, 0.5).plus(side.scaled(0.5))
+        const across = new Vec3(0, 1, 0).cross(side).scaled({ left: -1 / 3, right: 1 / 3 }[req.query.part] || 0)
+        const spot = new Vec3(0.5, 0.5, 0.5).plus(side.scaled(0.5)).plus(across)
         if (req.query.face) await bot.lookAt(p.plus(spot), true)
         await bot.activateBlock(b, side, spot)
         await bot.waitForTicks(4)

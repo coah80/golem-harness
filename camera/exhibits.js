@@ -1,5 +1,5 @@
 const { FACING, WHITE, box, boxFaces, cuboid, hanging, inCell, moved, part, stamped, standing, uvBox } = require('./meshes')
-const { around, bake, has, unseen, url, QUARTER } = require('./blockmodels')
+const { around, bake, has, painting, unseen, url, QUARTER } = require('./blockmodels')
 
 const LEATHER = 0xa06540
 const WEARABLE = /^(.+)_(helmet|chestplate|leggings|boots)$/
@@ -132,10 +132,20 @@ function chestParts (block) {
   return [part(url(`entity/chest/${look}${suffix}`), faces, inCell(block.position))]
 }
 
+function shelved (block) {
+  if (!/_shelf$/.test(block.name)) return []
+  const place = hanging(block.position, FACING[block.getProperties().facing])
+  const stored = require('prismarine-nbt').simplify(block.entity || { type: 'compound', value: {} }).Items || []
+  return stored.flatMap(({ Slot, id }) => {
+    const across = (Slot - 1) * 5
+    return itemParts(id.replace('minecraft:', ''), ([x, y, z]) => place([x * 0.6 + across, y * 0.6 - 0.5, z + 3]))
+  })
+}
+
 function blockParts (block) {
   if (/chest$/.test(block.name)) return chestParts(block)
   const place = inCell(block.position)
-  return [...bake(block.name, block.getProperties()).map(({ texture, faces }) => part(texture, faces, place)), ...signText(block)]
+  return [...bake(block.name, block.getProperties()).map(({ texture, faces }) => part(texture, faces, place)), ...signText(block), ...shelved(block)]
 }
 
 module.exports = bot => {
@@ -143,10 +153,7 @@ module.exports = bot => {
   let paintings = []
   bot._client.on('registry_data', ({ id, entries }) => {
     if (id !== 'minecraft:painting_variant' || !entries) return
-    paintings = entries.map(({ value }) => {
-      const { width, height, asset_id: art } = require('prismarine-nbt').simplify(value)
-      return { width, height, art: art.replace('minecraft:', '') }
-    })
+    paintings = entries.map(({ key }) => painting(key.replace('minecraft:', '')))
   })
 
   const framed = entity => {
@@ -154,10 +161,11 @@ module.exports = bot => {
     return held ? require('prismarine-item')(bot.registry).fromNotch(held) : null
   }
   const worn = entity => (entity.equipment || []).filter(Boolean).map(i => i.name)
+  const painted = entity => paintings[entity.metadata[9]?.variantId]
   const KINDS = {
     armor_stand: { describe: e => ({ wearing: worn(e) }), parts: e => standParts(e, worn(e)) },
     item_frame: { describe: e => ({ holds: framed(e)?.name || null }), parts: e => frameParts(e, framed(e)) },
-    painting: { describe: e => ({ shows: paintings[e.metadata[9]]?.art }), parts: e => paintings[e.metadata[9]] ? paintingParts(e, paintings[e.metadata[9]]) : [] }
+    painting: { describe: e => ({ shows: painted(e)?.art }), parts: e => painted(e) ? paintingParts(e, painted(e)) : [] }
   }
   KINDS.glow_item_frame = KINDS.item_frame
 

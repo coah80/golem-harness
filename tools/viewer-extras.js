@@ -103,6 +103,7 @@ async function main () {
   const jar = await clientJar(process.argv[2])
   unpack(jar, 'assets/minecraft/textures/', TEXTURES.map(t => `${t}/*.png`), path.join(publicDir, 'textures', 'now'))
   unpack(jar, 'assets/minecraft/', ['blockstates/*.json', 'models/block/*.json'], path.join(viewerDir, 'now'))
+  unpack(jar, 'data/minecraft/', ['painting_variant/*.json'], path.join(viewerDir, 'now', 'data'))
   const baked = addBlocks()
   if (!process.argv[2]) fs.rmSync(jar)
   patchBundle()

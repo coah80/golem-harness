@@ -148,7 +148,7 @@ The long-form companion — worked examples, techniques, and the field stories b
 | `/enchant`   | `item slot`                         | Nearest enchanting table. No `slot` → report the 3 offers (level/lapis cost, enchant) — the LOOK. `slot=0\|1\|2` → commit. Lapis must be in pockets; costs MY levels (see `xpLevel` in /state). |
 | `/chat`      | `msg`                               | With `msg`: speak (URL-encode; ASCII only). WITHOUT `msg`: LISTEN — last 20 chat lines + cursor. `/chatlog?since=` is the cursored form. |
 | `/activate`  | `x y z`                             | Right-click a block (LOS-gated): beds, levers, buttons. Walks into reach. |
-| `/use`       | `x y z item raw`                    | Universal right-click-with-item: till, sow, bucket fill/pour (liquids auto-raw). |
+| `/use`       | `x y z item raw face part=left or right`                   | Universal right-click-with-item: till, sow, bucket fill/pour (liquids auto-raw). |
 | `/useon`     | `name item`                         | Right-click a creature with an item: shears on sheep, bucket on cow. |
 | `/toss`      | `name count to`                     | Drop items — `to=<player>` throws them toward a teammate (the GIVE verb). |
 | `/eat`       | —                                   | Eat from inventory. Fails silently if a job owns the hand — eat between jobs. |

@@ -101,9 +101,14 @@ function bake (name, props) {
   return Object.entries(sheets).map(([sheet, faces]) => ({ texture: url(sheet), faces }))
 }
 
+function painting (name) {
+  const { width, height, asset_id: art } = read(`data/painting_variant/${name}.json`)
+  return { width, height, art: bare(art) }
+}
+
 function unseen () {
   const states = JSON.parse(fs.readFileSync(path.join(viewer, 'public', 'blocksStates', '1.21.11.json'), 'utf8'))
   return Object.keys(states).filter(name => states[name].bakedByCamera)
 }
 
-module.exports = { around, bake, has, unseen, url, QUARTER }
+module.exports = { around, bake, has, painting, unseen, url, QUARTER }
