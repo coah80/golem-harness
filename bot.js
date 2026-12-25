@@ -2588,6 +2588,7 @@ require('./mounts')(app, bot, { ok, err, ride, wire })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 require('./stash')(app, bot, { ok, err })
+const recount = require('./crafting')(app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSoftCover, collectSafely })
 require('./cartography')(app, bot, { ok, err, recount, mapNumber: item => camera.aboutItem(item).map, mapPicture: camera.mapPicture })
 
 let lastTickSnap = null   // /tick?delta=1 diffs against the previous tick (single-pilot assumption)
@@ -3433,91 +3434,6 @@ app.get('/collect', async (req, res) => {
     clearTimeout(timer)
     if (digging) bot.pathfinder.setMovements(considerateMoves)
   }
-})
-
-async function recount() {
-  const fresh = new Promise(resolve => {
-    const done = () => { clearTimeout(timer); resolve(true) }
-    const timer = setTimeout(() => { bot.removeListener('setWindowItems:0', done); resolve(false) }, 1500)
-    bot.once('setWindowItems:0', done)
-  })
-  wire.click(0, -999, 0)
-  return fresh
-}
-
-app.get('/recount', async (req, res) => {
-  try { ok(res, { fresh: await recount() }) } catch (e) { err(res, e) }
-})
-
-app.get('/craft', async (req, res) => {
-  try {
-    const Vec3 = require('vec3').Vec3
-    const item = resolveItem(req.query.item)
-    if (!item) return err(res, new Error(`unknown item: ${req.query.item}`))
-    const count = Math.max(1, parseInt(req.query.count || '1'))
-    const roomFor = bot.inventory.emptySlotCount() > 0 || bot.inventory.items().some(i => i.type === item.id && i.count < i.stackSize)
-    if (!roomFor) return err(res, new Error(`bag is full, the ${item.name} would fall on the floor`))
-
-    // Does this recipe need a 3x3 table? (craftable WITH an assumed table but not without one)
-    const needsTable = !bot.recipesFor(item.id, null, 1, null).length && !!bot.recipesFor(item.id, null, 1, true).length
-    // Tableless 2x2 crafting desyncs on 1.21.x: the client simulates the craft (materials down,
-    // output up) but the server never performs it, and the next sync deletes the output. Route
-    // every craft through a real table when one is reachable or in the bag; 2x2 only as last resort.
-    const canUseTable = !!bot.recipesFor(item.id, null, 1, true).length
-    const tableAvailable = !!bot.findBlock({ matching: resolveBlockIds('crafting_table'), maxDistance: 16 }) ||
-                           !!bot.inventory.items().find(i => i.name === 'crafting_table')
-    const useTable = needsTable || (canUseTable && tableAvailable)
-    let placedTable = null
-    if (useTable) {
-      const near = bot.findBlock({ matching: resolveBlockIds('crafting_table'), maxDistance: 16 })
-      if (near) {
-        // walk within reach of an existing table (fixes today's "table 4 blocks away" failure)
-        try { await bot.pathfinder.goto(new goals.GoalNear(near.position.x, near.position.y, near.position.z, 3)) } catch (e) {}
-      } else {
-        // no table anywhere — place one from inventory (if we have it) and reclaim it afterward
-        const tableItem = bot.inventory.items().find(i => i.name === 'crafting_table')
-        if (tableItem) {
-          const base = bot.entity.position.floored()
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const sb = bot.blockAt(base.offset(dx, 0, dz)), bb = bot.blockAt(base.offset(dx, -1, dz))
-            if (sb && sb.name === 'air' && bb && bb.boundingBox === 'block') {
-              await bot.equip(tableItem, 'hand')
-              await bot.lookAt(base.offset(dx, 0, dz).offset(0.5, 0.5, 0.5), true)
-              await bot.placeBlock(bb, new Vec3(0, 1, 0))
-              placedTable = base.offset(dx, 0, dz)
-              break
-            }
-          }
-        }
-      }
-    }
-
-    // count means ITEMS, not recipes (the 12-log lesson): one recipe pass may yield several
-    // items (planks 4, sticks 4, torches 4) — stop as soon as we've made enough.
-    let made = 0, lastErr = null, recounted = 0
-    while (made < count) {
-      const t = useTable ? bot.findBlock({ matching: resolveBlockIds('crafting_table'), maxDistance: 4 }) : null
-      const recipes = bot.recipesFor(item.id, null, 1, t)
-      if (!recipes.length && recounted < 3) { recounted++; await recount(); continue }
-      if (!recipes.length) { lastErr = `out of materials/recipe after ${made}${useTable ? ` (table nearby: ${!!t})` : ''}`; break }
-      const perCraft = (recipes[0].result && recipes[0].result.count) || 1
-      try { await bot.craft(recipes[0], 1, t || undefined); made += perCraft }
-      catch (e) {
-        lastErr = e.message
-        if (recounted++ >= 3 || !(await recount())) break
-      }
-    }
-    await recount()
-
-    let reclaimedTable = false
-    if (placedTable) {   // put our temporary table back in the bag — leave no litter
-      try { const tb = bot.blockAt(placedTable); if (tb && tb.name === 'crafting_table') { await collectSafely(tb); reclaimedTable = true } } catch (e) {}
-    }
-
-    const nowHave = bot.inventory.items().filter(it => it.name === item.name).reduce((s, it) => s + it.count, 0)
-    if (made === 0) return err(res, new Error(lastErr || 'craft failed'))
-    ok(res, { crafted: item.name, requested: count, made, usedTable: useTable, placedTable: !!placedTable, reclaimedTable, nowHave, note: lastErr || undefined })
-  } catch (e) { err(res, e) }
 })
 
 app.get('/place', async (req, res) => {

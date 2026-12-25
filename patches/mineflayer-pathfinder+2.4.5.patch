@@ -1,13 +1,23 @@
 diff --git a/node_modules/mineflayer-pathfinder/index.js b/node_modules/mineflayer-pathfinder/index.js
-index b38bd30..8382bd9 100644
+index b38bd30..296d9bb 100644
 --- a/node_modules/mineflayer-pathfinder/index.js
 +++ b/node_modules/mineflayer-pathfinder/index.js
-@@ -520,10 +520,42 @@ function inject (bot) {
+@@ -168,6 +168,11 @@ function inject (bot) {
+   function postProcessPath (path) {
+     for (let i = 0; i < path.length; i++) {
+       const curPoint = path[i]
++      if (curPoint.toBreak.length === 0 && curPoint.toPlace.length > 0 && curPoint.toPlace.every(p => p.useOne)) {
++        curPoint.x = Math.floor(curPoint.x) + 0.5
++        curPoint.z = Math.floor(curPoint.z) + 0.5
++        continue
++      }
+       if (curPoint.toBreak.length > 0 || curPoint.toPlace.length > 0) break
+       const b = bot.blockAt(new Vec3(curPoint.x, curPoint.y, curPoint.z))
+       if (b && (b.type === waterType || ((b.type === ladderId || b.type === vineId) && i + 1 < path.length && path[i + 1].y < curPoint.y))) {
+@@ -520,10 +525,43 @@ function inject (bot) {
  
        // Open gates or doors
        if (placingBlock?.useOne) {
--        if (!lockUseBlock.tryAcquire()) return
--        bot.activateBlock(bot.blockAt(new Vec3(placingBlock.x, placingBlock.y, placingBlock.z))).then(() => {
 +        // LOCAL PATCH v2 (Golem 07-15): the open flag is NOT passability. A door placed
 +        // sideways in a wall (east-wall door facing south, hinge left) is walkable when CLOSED
 +        // (panel parallel to travel) and a full wall when OPEN (panel across the entry face) —
@@ -40,6 +50,8 @@ index b38bd30..8382bd9 100644
 +          if (!placingBlock) placing = false // LOCAL PATCH: empty queue must exit placing mode,
 +          return                             // else next tick falls into the scaffolding branch
 +        }
+         if (!lockUseBlock.tryAcquire()) return
+-        bot.activateBlock(bot.blockAt(new Vec3(placingBlock.x, placingBlock.y, placingBlock.z))).then(() => {
 +        bot.activateBlock(useBlock).then(() => {
            lockUseBlock.release()
            placingBlock = nextPoint.toPlace.shift()
@@ -47,7 +59,7 @@ index b38bd30..8382bd9 100644
          }, err => {
            console.error(err)
            lockUseBlock.release()
-@@ -608,7 +640,17 @@ function inject (bot) {
+@@ -608,7 +646,17 @@ function inject (bot) {
      bot.setControlState('forward', true)
      bot.setControlState('jump', false)
  

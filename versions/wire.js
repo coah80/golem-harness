@@ -22,7 +22,7 @@ module.exports = function openWire (bot) {
     hasBoats: () => since('1.9'),
     tradeList: () => (since('1.14') ? 'trade_list' : since('1.13') ? 'minecraft:trader_list' : 'MC|TrList'),
 
-    click (windowId, slot, mode) {
+    click (windowId, slot, mode, mouseButton = 0) {
       const Item = require('prismarine-item')(bot.registry)
       const askForTheTruth = {
         stateId: -1,
@@ -31,7 +31,7 @@ module.exports = function openWire (bot) {
         action: -1,
         item: Item.toNotch(new Item(1, 1))
       }
-      send('window_click', { windowId, slot, mouseButton: 0, mode, ...askForTheTruth })
+      send('window_click', { windowId, slot, mouseButton, mode, ...askForTheTruth })
     },
 
     touch (entity, spot) {
