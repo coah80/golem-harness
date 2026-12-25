@@ -8,6 +8,11 @@ module.exports = bot => {
   const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
   const input = keys => bot._client.write('player_input', { inputs: { ...STILL, ...keys } })
 
+  bot.once('spawn', () => {
+    const walkTicks = bot.waitForTicks
+    bot.waitForTicks = ticks => bot.vehicle ? rest(ticks * TICK) : walkTicks(ticks)
+  })
+
   let corrected = null
   bot._client.on('vehicle_move', p => {
     if (bot.vehicle) corrected = new Vec3(p.x, p.y, p.z)
