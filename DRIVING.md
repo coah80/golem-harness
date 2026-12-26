@@ -130,7 +130,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/collect`   | `radius`                            | Walk over loose item drops to pick them up. |
 | `/gather`    | `resource amount radius`            | **Job.** Repeat find+mine until amount collected. Never digs straight down. |
 | `/dig_stair` | `dir up steps torch`                | **Job.** Carve a staircase through solid rock. `up=1` ascends (default); `up=0` or `-1` descends; `torch` is spacing-in-steps (default 4), not a flag. |
-| `/dig_tunnel`| `dir length torch seal plug`        | **Job.** Carve a 1×2 corridor through solid rock; stops honestly at cavities/lava/water. `plug=8` walls the corridor off behind me every 8 blocks, so nothing follows and no torches are needed. `seal=1` plugs lava and keeps going: drink fire resistance first. |
+| `/dig_tunnel`| `dir length torch seal plug drop`   | **Job.** Carve a 1×2 corridor through solid rock; stops honestly at cavities/lava/water. `plug=8` walls the corridor off behind me every 8 blocks, so nothing follows and no torches are needed. `drop=1` with it throws spare rock and worn picks behind each wall, so the bag never fills. `seal=1` plugs lava and keeps going: drink fire resistance first. |
 | `/pillar`    | `height`                            | Jump-and-place vertical access, UP only (descend by digging under your own feet). |
 | `/bridging`  | `on`                                | Arm/disarm deliberate scaffold placement for gap crossings; `/tidy` reclaims. |
 | `/tidy`      | `dry`                               | Mine back every scaffold block the pathfinder/bridging left; `dry=1` counts. |

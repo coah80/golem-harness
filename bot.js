@@ -5493,6 +5493,21 @@ const isHazard = b => b && /lava|water|^sculk/.test(b.name)
 // buried vein (no x-ray). Grabs ore laid bare in the corridor walls as it passes, lights the
 // path with torches, and STOPS on lava/water/bedrock/floor-gap/full-inventory. Fairness floor
 // intact — it only ever digs where it stands, one block at a time, seeing what a miner sees.
+const SPOIL = new Set([...FILLER, 'gravel', 'calcite', 'flint', 'raw_copper'])
+async function dropSpoil (dx, dz) {
+  const items = bot.inventory.items()
+  const worn = items.filter(i => PICK_TIER[i.name] !== undefined && i.maxDurability - (i.durabilityUsed || 0) <= 8)
+  const kept = {}
+  const rock = items.filter(i => SPOIL.has(i.name)).sort((a, b) => b.count - a.count).filter(i => {
+    const first = /^cobble/.test(i.name) && !kept[i.name]
+    kept[i.name] = true
+    return !first
+  })
+  if (!rock.length && !worn.length) return
+  await bot.lookAt(bot.entity.position.offset(-6 * dx, 1.6, -6 * dz), true)
+  for (const item of [...rock, ...worn]) await bot.tossStack(item).catch(() => {})
+  await bot.waitForTicks(8)
+}
 app.get('/dig_tunnel', async (req, res) => {
   try {
     const Vec3 = require('vec3').Vec3
@@ -5577,9 +5592,11 @@ app.get('/dig_tunnel', async (req, res) => {
         }
         if (torchEvery > 0 && step % torchEvery === 0) { await macroPlaceAt(Vec3, here.x - dx, here.y, here.z - dz, ['torch'], false); await equipPick() }
         if (plugEvery > 0 && step % plugEvery === 2) {
+          if (req.query.drop === '1') await dropSpoil(dx, dz)
           for (const up of [0, 1]) await macroPlaceAt(Vec3, here.x - 2 * dx, here.y + up, here.z - 2 * dz, FILLER, false)
           await equipPick()
         }
+        if (req.query.drop === '1' && bot.inventory.emptySlotCount() === 0) await dropSpoil(dx, dz)
         if (bot.inventory.emptySlotCount() === 0) { stop = 'inventory full'; break }
         job.progress(`step ${step + 1}/${length}, dug ${dug}, ores ${JSON.stringify(found)}`)
       }

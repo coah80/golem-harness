@@ -13,6 +13,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 ### Added
 - **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
   tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
+- **`/dig_tunnel plug=8 drop=1`** leaves the rubble behind the wall. A long tunnel filled the bag with deepslate, and rock
+  thrown on the floor of a one-wide corridor came straight back into the pocket.
 
 ### Changed
 - **`/dig_tunnel` and `/dig_stair` stop at anything built**, like a chest, a door or planks. After a trip home the digger
