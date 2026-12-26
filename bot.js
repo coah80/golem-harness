@@ -5556,6 +5556,7 @@ const isHazard = b => b && /lava|water|^sculk/.test(b.name)
 // buried vein (no x-ray). Grabs ore laid bare in the corridor walls as it passes, lights the
 // path with torches, and STOPS on lava/water/bedrock/floor-gap/full-inventory. Fairness floor
 // intact — it only ever digs where it stands, one block at a time, seeing what a miner sees.
+const ROOM_FOR_ORE = 2
 const SPOIL = new Set([...FILLER, 'gravel', 'calcite', 'flint', 'raw_copper'])
 const standing = () => bot.entity.position.offset(0, 0.2, 0).floored()
 async function dropSpoil (dx, dz) {
@@ -5673,8 +5674,8 @@ app.get('/dig_tunnel', async (req, res) => {
           for (const up of [0, 1]) await macroPlaceAt(Vec3, here.x - 2 * dx, here.y + up, here.z - 2 * dz, FILLER, false)
           await equipPick()
         }
-        if (req.query.drop === '1' && bot.inventory.emptySlotCount() === 0) await dropSpoil(dx, dz)
-        if (bot.inventory.emptySlotCount() === 0) { stop = 'inventory full'; break }
+        if (req.query.drop === '1' && bot.inventory.emptySlotCount() < ROOM_FOR_ORE) await dropSpoil(dx, dz)
+        if (bot.inventory.emptySlotCount() < ROOM_FOR_ORE) { stop = 'inventory full'; break }
         job.progress(`step ${step + 1}/${length}, dug ${dug}, ores ${JSON.stringify(found)}`)
       }
       bot.setControlState('sneak', false)
@@ -5760,7 +5761,7 @@ app.get('/dig_stair', async (req, res) => {
         if (!(await nudgeInto(feet, up > 0))) { stop = (up > 0 ? 'cannot climb' : 'cannot descend') + ': nudge stalled at ' + Math.floor(bot.entity.position.y); break }
         climbed += up
         if (torchEvery > 0 && s % torchEvery === 0) { await macroPlaceAt(Vec3, b0.x, b0.y, b0.z, ['torch'], false); await equipPick() }
-        if (bot.inventory.emptySlotCount() === 0) { stop = 'inventory full'; break }
+        if (bot.inventory.emptySlotCount() < ROOM_FOR_ORE) { stop = 'inventory full'; break }
         const y = Math.floor(bot.entity.position.y)
         job.progress(`step ${s + 1}/${steps}, y=${y}, dug ${dug}`)
         if (up > 0 && openSky()) { stop = 'reached open sky'; break }
