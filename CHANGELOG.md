@@ -32,6 +32,8 @@ twice, because one reflex charged the shooter while another kept running for cov
   fights with players. A spider and a zombie set it off at 13.6 with the fight nearly won. For mobs the line is now 10.
 - **A fall alone does not send the body home.** It dropped 14 blocks next to the ore it had climbed an hour for, and ran
   home at 9 health with nothing chasing it. Above 4 health it now stays and eats.
+- **Starving does not either.** Out of food, it walked towards bread, lost a heart to hunger, got sent home, and started
+  over, twice. It reached the chest with a third of a heart.
 - **`/farm` works with bare hands.** It swings every 5 ticks without a sword, and picks up a sword as soon as one drops.
 
 ## 2026-12-26 — somebody wants a fight
