@@ -19,6 +19,8 @@ twice, because one reflex charged the shooter while another kept running for cov
   went straight through its own treasure chest.
 - **They also stop at sculk.** A staircase opened into a deep dark, and the pickaxe is loud. Wall the hole up and dig
   down somewhere else.
+- **`/digat` refuses a block it cannot reach.** Stuck on a ledge, the walk gave up without an error and the dig carried on
+  from 15 blocks away. The body said it had iron, the server knew better.
 - **`/collect` counts what it really picked up.** It called a drop collected after walking near it. Now it steps onto it,
   checks that it is gone, and says when the bag is full.
 - **`/dig_tunnel` also takes iron and gold from the floor and ceiling.**

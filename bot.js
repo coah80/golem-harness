@@ -4018,10 +4018,13 @@ app.get('/digat', async (req, res) => {
     if (!b || b.name === 'air') return ok(res, { already: 'air', at: round(p) })
     // only WALK if out of arm's reach — a deliberately positioned pilot digs from where they stand
     // (the old unconditional goto failed on ore embedded in rock with no walkable cell within 3)
-    const eye = bot.entity.position.offset(0, 1.62, 0)
     const nearest = (at, low) => Math.min(Math.max(at, low), low + 1)
-    const eyeDist = eye.distanceTo(new Vec3(nearest(eye.x, p.x), nearest(eye.y, p.y), nearest(eye.z, p.z)))
-    if (eyeDist > 4.4) await bot.pathfinder.goto(new goals.GoalNear(p.x, p.y, p.z, 3))
+    const reach = () => {
+      const eye = bot.entity.position.offset(0, 1.62, 0)
+      return eye.distanceTo(new Vec3(nearest(eye.x, p.x), nearest(eye.y, p.y), nearest(eye.z, p.z)))
+    }
+    if (reach() > 4.4) await bot.pathfinder.goto(new goals.GoalNear(p.x, p.y, p.z, 3))
+    if (reach() > 4.5) return err(res, new Error(`${b.name} is ${reach().toFixed(1)} blocks away, out of reach: no way to walk closer`))
     // TOOL GUARD (07-18, the bow-dug diamond): equipPickFor's equip can fail SILENTLY — the
     // combat reflex was holding the bow, the swap lost the race, and the dig went ahead anyway.
     // For ore that needs a tier, verify a sufficient pick is actually IN HAND or refuse the dig;
