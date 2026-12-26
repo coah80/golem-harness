@@ -1,3 +1,4 @@
 #!/bin/bash
+exec > /pipe/way-out.log 2>&1
 node /window.js &
-exec socat UNIX-LISTEN:/pipe/minecraft.sock,fork,mode=600 "TCP:$1"
+exec node /tunnel.js "$1"

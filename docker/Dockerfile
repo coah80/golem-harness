@@ -12,4 +12,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg socat &&
 COPY --from=java /opt/java/openjdk /opt/java
 COPY --from=lens /lens /usr/local/bin/lens
 ENV HOME=/tmp LENS=/usr/local/bin/lens PATH=/opt/java/bin:$PATH
-COPY docker/run.sh docker/way-out.sh docker/window.js /
+COPY docker/run.sh docker/way-out.sh docker/window.js docker/tunnel.js /

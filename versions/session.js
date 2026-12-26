@@ -9,13 +9,12 @@ const { learnMods } = require('./mods')
 const { learnRecipes } = require('./recipes')
 
 const GAME = path.join(__dirname, '..', 'game')
-const FILE = path.join(GAME, 'session.json')
+const FILE = path.resolve('session.json')
 const SCOUT = path.join(__dirname, '..', 'tools', 'scout.js')
 
-const loginKey = () => process.env.MC_LOGIN_KEY_FILE && fs.readFileSync(process.env.MC_LOGIN_KEY_FILE, 'utf8').trim()
+const hasSideDoor = () => Boolean(process.env.SIDE_DOOR)
 
 function save (session) {
-  fs.mkdirSync(GAME, { recursive: true })
   fs.writeFileSync(`${FILE}.part`, JSON.stringify(session, null, 2))
   fs.renameSync(`${FILE}.part`, FILE)
 }
@@ -37,4 +36,4 @@ function open ({ host, port, version }) {
   return { ...session, channels: catalogue?.channels || [] }
 }
 
-module.exports = { GAME, loginKey, open, save }
+module.exports = { GAME, hasSideDoor, open, save }

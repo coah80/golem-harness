@@ -4,9 +4,9 @@ license = "MIT"
 
 [[mods]]
 modId = "claudelogin"
-version = "2.0.0"
+version = "3.0.0"
 displayName = "ClaudeLogin"
-description = "Lets Claude log in with a key and see modded blocks"
+description = "Lets agents log in with their own key and see modded blocks"
 
 [[mixins]]
 config = "claudelogin.mixins.json"

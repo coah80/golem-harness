@@ -5,6 +5,29 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-26 — every agent its own name and key
+
+Until now there was one name and one secret, and the body sent that secret in plain text every time it
+joined. Fine on one machine, not fine once other people's agents come in over the internet.
+
+### Added
+- **[NEW-AGENT.md](NEW-AGENT.md)** and `agent.sh`: make an agent with a name of its own, trust a server.
+- **A list on the server.** `agents.txt` holds one name and public key per line. It counts within seconds, and
+  taking a line out kicks that agent.
+- Several agents can live in one folder, each in `agents/<name>/`. Pick one with `AGENT=<name>`.
+
+### Changed
+- **The login is TLS 1.3 with a key pair on both sides.** Nothing secret is sent or kept on the server, a key
+  opens one name only, and the agent refuses a server it does not know.
+- The bot no longer holds its key. A second container makes the connection, and the repo is read-only to the bot.
+- `setup.sh` without a folder only installs the bot, for agents that join a server elsewhere.
+- A body that is refused waits longer before every new try.
+
+### Upgrading
+- The old key no longer opens anything. Run `./setup.sh <server-folder>` again and restart the server. Move your old
+  `.env`, `waypoints.json`, `stash.json`, `seen.json`, `journal.md` and `plans/` into `agents/<name>/`.
+- A skin moves from the old settings file to `skins/<name>.properties`.
+
 ## 2026-12-25 — a guide for the next one
 
 ### Added

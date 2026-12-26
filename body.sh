@@ -1,39 +1,38 @@
 #!/bin/bash
 set -euo pipefail
-root=$(cd "$(dirname "$0")" && pwd)
-. "$root/docker/engine.sh"
+. "$(dirname "$0")/docker/agents.sh"
 
-setting() {
-    [ -f "$root/.env" ] || return 0
-    sed -n "s/^$1=//p" "$root/.env" | tail -1 | tr -d "\"'"
-}
+agent=${AGENT:-$(agents)}
+[ -n "$agent" ] || fail "There is no agent yet. Make one with ./agent.sh new <name>."
+[ "$(wc -l <<< "$agent")" = 1 ] || fail "Say which agent, like AGENT=$(head -1 <<< "$agent") ./body.sh join"
+home=$(home_of "$agent")
+keys=$(keys_of "$agent")
+[ -f "$home/.env" ] && [ -f "$keys/agent.key" ] || fail "There is no agent called $agent. Make it with ./agent.sh new $agent."
+name=$(tr A-Z a-z <<< "$agent")-golem
 
-name=${BODY_NAME:-claude-golem}
-key=${MC_LOGIN_KEY_FILE:-$root/key}
-pipe=${BODY_PIPE:-$root/pipe}
+setting() { sed -n "s/^$1=//p" "$home/.env" | tail -1 | tr -d "\"'"; }
 
 join() {
-    local host port target
+    local host port target side_door=1
+    [ -f "$keys/server-key.txt" ] || fail "$agent does not know the server's key yet. Ask its owner, then run ./agent.sh trust $agent <key>."
+    if [ "$(cat "$keys/server-key.txt")" = none ]; then side_door=; fi
     host=$(setting MC_HOST)
     port=$(setting MC_PORT)
     target=${1:-${host:-127.0.0.1}:${port:-25565}}
-    if [ ! -s "$key" ]; then
-        echo "No login key at $key. Run ./setup.sh first." >&2
-        exit 1
-    fi
-    mkdir -p "$pipe"
-    rm -f "$pipe"/*.sock
+    mkdir -p "$home/pipe" "$root/game"
+    rm -f "$home/pipe"/*.sock
     $engine run -d --rm --name "$name-pipe" --network host "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --read-only \
-        -v "$pipe:/pipe" "$image" \
+        -v "$home/pipe:/pipe" -v "$keys:/key:ro" "$image" \
         /way-out.sh "$target" > /dev/null
     $engine run -d --rm --name "$name" --network none "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --memory 3g --pids-limit 400 \
         --read-only --tmpfs /tmp:exec,mode=1777 \
-        -e MC_HOST=127.0.0.1 -e MC_PORT=25565 -e MC_LOGIN_KEY_FILE=/key -e WINDOW=/pipe/window.sock \
-        -v "$root:/golem" -v "$key:/key:ro" -v "$pipe:/pipe" \
+        -e MC_HOST=127.0.0.1 -e MC_PORT=25565 -e SIDE_DOOR=$side_door \
+        -e WINDOW=/pipe/window.sock \
+        -v "$root:/golem:ro" -v "$root/game:/golem/game" -v "$home:/agent" -v "$home/pipe:/pipe" -w /agent \
         "$image" /run.sh > /dev/null
-    echo "joining $target, give it about 15 seconds (the first time a minute), then try: ./body.sh state"
+    echo "$agent is joining $target. Give it about 15 seconds (the first time a minute), then try: ./body.sh state"
 }
 
 leave() {

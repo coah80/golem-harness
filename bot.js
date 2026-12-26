@@ -8,7 +8,7 @@ const versions = require('./versions/session')
 // .env setting") — the README promised .env configuration but nothing ever LOADED the file.
 // Hand-rolled so there's no new dependency; explicit environment always wins over the file.
 try {
-  for (const line of fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split('\n')) {
+  for (const line of fs.readFileSync('.env', 'utf8').split('\n')) {
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
     if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
   }
@@ -46,15 +46,13 @@ const followPacks = require('./versions/packs')
 const followRegistries = require('./versions/registries')
 const { isBaby, traitsOf } = require('./versions/traits')
 
-const key = versions.loginKey()
 const wardrobe = openWardrobe({ folder: path.join(versions.GAME, 'skins'), log: text => console.log(`[skins] ${text}`) })
 
 const bot = mineflayer.createBot({
   host: HOST, port: PORT, username: USERNAME,
   version: session.speak, auth: 'offline',
-  fakeHost: key,
   connect: session.translator && hopThrough({
-    jar: session.translator, folder: path.join(versions.GAME, 'viaproxy'), host: HOST, port: PORT, log: text => console.log(`[hop] ${text}`)
+    jar: session.translator, folder: path.resolve('viaproxy'), host: HOST, port: PORT, log: text => console.log(`[hop] ${text}`)
   }),
   checkTimeoutInterval: 60000    // tolerate a slow server before assuming a keep-alive timeout
   // NOTE on chat signing (2026-07-13): 'disableChatSigning: true' stops the sporadic
@@ -72,8 +70,8 @@ followRegistries(bot)
 const packs = followPacks(bot._client, {
   folder: path.join(versions.GAME, 'packs'),
   fetchPack: async ({ uuid, url }) => {
-    if (!key) return fetchOutside(url)
-    return door({ host: HOST, port: PORT, protocol: session.protocol, key }).ask(`pack ${uuid}`).catch(e => {
+    if (!versions.hasSideDoor()) return fetchOutside(url)
+    return door({ host: HOST, port: PORT, protocol: session.protocol }).ask(`pack ${uuid}`).catch(e => {
       if (e instanceof door.NoDoor) return fetchOutside(url)
       throw e
     })

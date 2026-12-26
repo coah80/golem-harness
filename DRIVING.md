@@ -212,7 +212,7 @@ Older verbs gained: `withdraw`/`deposit` take `x y z` of the chest, `digat` take
 refuses when you are somewhere else, `dig_tunnel` bridges gaps instead of stopping
 and sneaks along open edges.
 
-Reflexes gained: `bail` (types `HOME_COMMAND` from `.env` at low health; off while that is empty),
+Reflexes gained: `bail` (types `HOME_COMMAND` from `agents/<name>/.env` at low health; off while that is empty),
 `creeper` (sword plus shield) and `eat`, which also drinks a fire resistance potion from the bag when you
 catch fire or when the last one runs out next to lava. Toggle them with `/reflexes`.
 

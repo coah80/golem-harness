@@ -4,11 +4,11 @@ const { ping } = require('minecraft-protocol')
 const { byName, choose } = require('../versions')
 const door = require('../versions/door')
 const GameFiles = require('../versions/gamefiles')
-const { GAME, loginKey, save } = require('../versions/session')
+const { GAME, hasSideDoor, save } = require('../versions/session')
 
 const NUMBERS = /\d+\.\d+(\.\d+)?/
-const MODS = path.join(GAME, 'mods')
-const CATALOGUE = path.join(GAME, 'catalogue.json.gz')
+const MODS = path.resolve('mods')
+const CATALOGUE = path.resolve('catalogue.json.gz')
 const NO_MODS = { extras: [], catalogue: null }
 
 const say = text => console.log(`[scout] ${text}`)
@@ -35,9 +35,8 @@ async function collectMods (ask, mods) {
 }
 
 async function meetMods (at, hop) {
-  const key = loginKey()
-  if (!key) return NO_MODS
-  const { ask } = door({ ...at, key })
+  if (!hasSideDoor()) return NO_MODS
+  const { ask } = door(at)
   try {
     const { modded, mods } = JSON.parse(await ask('mods'))
     if (!modded) return NO_MODS

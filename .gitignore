@@ -3,8 +3,7 @@ node_modules/
 
 # environment / per-session state
 .env
-key
-pipe/
+agents/
 plugin/*.jar
 heartbeat_cursor.txt
 stop.flag
@@ -15,6 +14,10 @@ seen.json
 stash.json
 waypoints.json
 journal.md
+session.json
+catalogue.json.gz
+/mods/
+viaproxy/
 
 # game files, skins and the last session
 game/

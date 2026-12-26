@@ -12,7 +12,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
 final class SideDoor {
+    static final String KNOCK = "claudelogin:";
     private static final int CHUNK = 1 << 16;
+    private static final int PATIENCE_MS = 30_000;
 
     private final Doorman doorman;
     private final Channel channel;
@@ -23,15 +25,16 @@ final class SideDoor {
     }
 
     void serve(String request) {
+        channel.config().setAutoRead(false);
         ChannelHandler clock = channel.pipeline().get("timeout");
         if (clock != null) {
             channel.pipeline().remove(clock);
         }
-        Thread.ofVirtual().name("Claude side door").start(() -> {
+        Thread.ofVirtual().name("Agent side door").start(() -> {
             try (OutputStream out = new BufferedOutputStream(new Chunks(), CHUNK)) {
                 hand(request, out);
             } catch (IOException | InterruptedException | RuntimeException error) {
-                Doorman.LOGGER.warn("Could not hand Claude '{}'", request, error);
+                Doorman.LOGGER.warn("Could not hand an agent '{}'", request, error);
                 byte[] reason = String.valueOf(error.getMessage()).getBytes(StandardCharsets.UTF_8);
                 write(Unpooled.buffer().writeInt(-reason.length).writeBytes(reason));
             }
@@ -50,7 +53,7 @@ final class SideDoor {
     }
 
     private ChannelFuture write(ByteBuf bytes) {
-        return channel.pipeline().firstContext().writeAndFlush(bytes);
+        return channel.pipeline().context("splitter").writeAndFlush(bytes);
     }
 
     private final class Chunks extends OutputStream {
@@ -65,8 +68,9 @@ final class SideDoor {
                 return;
             }
             ByteBuf chunk = Unpooled.buffer(length + Integer.BYTES).writeInt(length).writeBytes(bytes, from, length);
-            if (!SideDoor.this.write(chunk).awaitUninterruptibly().isSuccess()) {
-                throw new IOException("Claude left before everything was sent");
+            ChannelFuture sent = SideDoor.this.write(chunk);
+            if (!sent.awaitUninterruptibly(PATIENCE_MS) || !sent.isSuccess()) {
+                throw new IOException("The agent left before everything was sent");
             }
         }
     }

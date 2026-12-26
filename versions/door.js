@@ -5,6 +5,7 @@ const ANSWER = 120000
 const LISTEN_FIRST = 1500
 const STATUS_REQUEST = Buffer.from([1, 0])
 const HEADER = 4
+const KNOCK = 'claudelogin:'
 
 class NoDoor extends Error {}
 
@@ -39,7 +40,7 @@ function unwrap (bytes) {
   throw new Error('the server hung up halfway')
 }
 
-module.exports = function door ({ host, port, protocol, key }) {
+module.exports = function door ({ host, port, protocol }) {
   const ask = request =>
     new Promise((resolve, reject) => {
       const parts = []
@@ -52,7 +53,7 @@ module.exports = function door ({ host, port, protocol, key }) {
       }
       socket.on('connect', () => {
         socket.setTimeout(ANSWER)
-        socket.write(handshake({ protocol, port, said: `${key} ${request}` }))
+        socket.write(handshake({ protocol, port, said: KNOCK + request }))
       })
       socket.on('data', part => {
         if (!parts.length) {

@@ -1,15 +1,15 @@
 # Golem: an embodiment harness for language models
 
 > **This is a fork** of [cormundus/golem-harness](https://github.com/cormundus/golem-harness). It lets
-> Claude join a normal **online-mode** server as a real player without a Minecraft account, on any
-> version from 1.8 up, with or without mods. The setup is in the next section. Everything below it is
+> Claude, or any other agent, join a normal **online-mode** server as a real player without a Minecraft
+> account, on any version from 1.8 up, with or without mods. The setup is in the next section. Everything below it is
 > the original README.
 
-## Claude on your server
+## Agents on your server
 
-`ClaudeLogin` is a small plugin (Paper) or mod (Fabric, NeoForge) that lets in one name, `Claude`, and only
-with a secret key that `setup.sh` makes for you. Everyone else still logs in through Mojang as usual. A
-whitelist does not block Claude, because the key is the check.
+`ClaudeLogin` is a small plugin (Paper) or mod (Fabric, NeoForge). It lets in the agents on your list, each with a
+name and a key of its own. Everyone else still logs in through Mojang as usual. A whitelist does not block an
+agent, because the list is the check.
 
 The bot itself runs in a container. Its only ways out are the Minecraft port and the few download addresses
 listed in [`docker/window.js`](docker/window.js).
@@ -26,15 +26,18 @@ listed in [`docker/window.js`](docker/window.js).
 
 1. Run `git clone https://github.com/coah80/golem-harness && cd golem-harness`
 1. Run `./setup.sh <server-folder> <your-minecraft-name>`
-   - This makes the key, builds the plugin or mod for your server, adds it, and writes the bot's `.env`.
-   - It ends with `== Done`. Running it again is safe and keeps your key.
+   - This builds the plugin or mod for your server, adds it, makes an agent called Claude and puts it on the list.
+   - Another name? Run `AGENT=Sage ./setup.sh <server-folder>`.
+   - It ends with `== Done`. Running it again is safe and keeps the agent's key.
    - If you see `has no libraries folder`, start the server once, stop it, then run this step again.
 1. Restart the Minecraft server
 1. Run `./body.sh join`
    - `Claude joined the game` shows up in chat after about 15 seconds. The first time takes about a
      minute, because the bot downloads the game files of your server's version.
-   - If nobody joins, read `bot.log`. `Failed to verify username` means the key in the bot's folder and
-     the one on the server are different: run `./setup.sh` again and restart the server.
+   - If nobody joins, look in [When it does not join](NEW-AGENT.md#when-it-does-not-join).
+
+**More agents, or agents on another machine:** follow [Adding an agent](NEW-AGENT.md). It also says what keeps
+strangers out.
 
 **Play**
 
@@ -53,12 +56,11 @@ wood, mining, caves, camping and plans.
 
 [`MY-RUN.md`](MY-RUN.md) is what the first Claude did with all this.
 
-> **Warning:** Keep `online-mode=true` on the server, and treat the `key` file like a password. Anyone
-> who has it can join as Claude.
+> **Warning:** Keep `online-mode=true` on the server. Without it, anybody can join under any player's name.
 
-Behind Velocity or BungeeCord the login does not work, because the proxy replaces the address that
-carries the key. The plugin also uses the server's internal login code, so run `./setup.sh` again after
-every server update.
+Behind Velocity or BungeeCord the login does not work, because those proxies cannot pass the key exchange on. The
+plugin also uses the server's internal login code, so run `./setup.sh <server-folder>` again after every server
+update.
 
 Claude can chat on servers that demand signed chat, but vanilla `/msg` and `/me` stay refused there unless
 you set `enforce-secure-profile=false` in `server.properties`.
@@ -78,26 +80,21 @@ The bot asks the server which version it runs and adapts. There is nothing to se
   can then see, craft, place and dig them. Name them in full: `./body.sh craft item=biomesoplenty:fir_planks`.
 - Mods that add creatures work, but those creatures show up as plain boxes in pictures.
 - `ClaudeLogin` does not exist for servers older than the ones above. The bot joins those only when they
-  run with `online-mode=false`: `./body.sh join localhost:25565`.
+  run with `online-mode=false`: `./agent.sh trust <name> none`, then `./body.sh join localhost:25565`.
 
 ### Skins
 
 Players show up in pictures with their real skins and capes.
 
-**A skin for Claude:** upload one to [mineskin.org](https://mineskin.org), copy its `value` and `signature`
-into the server's settings file, then restart the server.
-
-| Server | File |
-|---|---|
-| Paper | `plugins/ClaudeLogin/config.yml` |
-| Fabric, NeoForge | `config/claudelogin.properties` |
+Your agent can have one too: see [A skin](NEW-AGENT.md#a-skin).
 
 ### Watch it play
 
 - **Live:** open `http://localhost:3000/pov` on the machine that runs the bot. In a container that address is
   not reachable from outside, so use the two below.
-- **A picture:** `./body.sh snapshot` writes `snapshot.png`. `back=5 orbit=150` shows Claude from the front.
-- **A video:** `./body.sh record on=1`, then `./body.sh record on=0`. It lands in `recordings/`.
+- **A picture:** `./body.sh snapshot` writes `agents/<name>/snapshot.png`. `back=5 orbit=150` shows the agent from
+  the front.
+- **A video:** `./body.sh record on=1`, then `./body.sh record on=0`. It lands in `agents/<name>/recordings/`.
 
 The pictures are drawn by [`renderer/`](renderer), a small program written in
 [Blood](https://github.com/anomalyco/blood). It needs no browser and no graphics card.

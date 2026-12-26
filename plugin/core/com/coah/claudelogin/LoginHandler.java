@@ -5,10 +5,13 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
+import io.netty.handler.ssl.SslHandler;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Optional;
+import javax.net.ssl.SSLPeerUnverifiedException;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
@@ -31,7 +34,9 @@ final class LoginHandler extends ChannelDuplexHandler {
     private static final Field CHAT_DECODER = Reach.field(ServerGamePacketListenerImpl.class, "signedMessageDecoder");
 
     private final Doorman doorman;
-    private Guest keyHolder;
+    private String key;
+    private Agent agent;
+    private boolean hasGreeted;
     private boolean isPlaying;
     private Extras.Escort escort;
 
@@ -42,16 +47,16 @@ final class LoginHandler extends ChannelDuplexHandler {
     @Override
     public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
         if (packet instanceof ClientIntentionPacket intention) {
-            String[] said = intention.hostName().split(" ", 2);
-            keyHolder = doorman.guest(guest -> guest.opensWith(said[0])).orElse(null);
-            if (keyHolder != null && said.length > 1) {
-                new SideDoor(doorman, context.channel()).serve(said[1]);
+            boolean isLetIn = isLetIn(context.channel());
+            if (isLetIn && !doorman.admits(context.channel(), agent)) {
+                context.close();
                 return;
             }
-            if (keyHolder != null) {
-                escort = doorman.extras.escort(context.channel());
+            if (isLetIn && intention.hostName().startsWith(SideDoor.KNOCK)) {
+                new SideDoor(doorman, context.channel()).serve(intention.hostName().substring(SideDoor.KNOCK.length()));
+                return;
             }
-            super.channelRead(context, keyHolder == null ? packet : withoutKey(intention));
+            super.channelRead(context, packet);
             return;
         }
         if (packet instanceof ServerboundHelloPacket hello) {
@@ -64,7 +69,7 @@ final class LoginHandler extends ChannelDuplexHandler {
         }
         if (!isPlaying && listener instanceof ServerGamePacketListenerImpl game) {
             isPlaying = true;
-            CHAT_DECODER.set(game, SignedMessageChain.Decoder.unsigned(keyHolder.profile().id(), () -> false));
+            CHAT_DECODER.set(game, SignedMessageChain.Decoder.unsigned(agent.id(), () -> false));
         }
         super.channelRead(context, packet);
     }
@@ -86,23 +91,41 @@ final class LoginHandler extends ChannelDuplexHandler {
         return (Connection) channel.pipeline().get("packet_handler");
     }
 
-    private static ClientIntentionPacket withoutKey(ClientIntentionPacket intention) {
-        return new ClientIntentionPacket(
-            intention.protocolVersion(), "localhost", intention.port(), intention.intention()
-        );
+    private boolean isLetIn(Channel channel) throws GeneralSecurityException, SSLPeerUnverifiedException {
+        SslHandler tls = channel.pipeline().get(SslHandler.class);
+        if (tls == null) {
+            return false;
+        }
+        key = "agent." + Identity.fingerprint(tls.engine().getSession().getPeerCertificates()[0]);
+        doorman.lookAgain();
+        agent = doorman.agents.holding(key).orElse(null);
+        if (agent == null) {
+            return false;
+        }
+        escort = doorman.extras.escort(channel);
+        return true;
     }
 
     private void greet(ChannelHandlerContext context, ServerboundHelloPacket hello) throws Exception {
-        if (keyHolder != null && keyHolder.isCalled(hello.name())) {
-            logIn(context, keyHolder.profile());
-            return;
+        if (hasGreeted) {
+            refuse(context, "You already said hello");
+        } else if (agent != null && agent.isCalled(hello.name())) {
+            hasGreeted = true;
+            logIn(context, doorman.agents.profile(agent));
+        } else if (agent != null) {
+            refuse(context, "Your key belongs to " + agent.name() + " on this server, so join under that name");
+        } else if (key != null) {
+            refuse(context, "This server does not know your key. Ask its owner to add it to agents.txt: " + key);
+        } else if (doorman.agents.named(hello.name()).isPresent()) {
+            refuse(context, "That name is reserved");
+        } else {
+            context.pipeline().remove(this);
+            super.channelRead(context, hello);
         }
-        if (doorman.guest(guest -> guest.isCalled(hello.name())).isPresent()) {
-            login(context).disconnect(Component.literal("That name is reserved"));
-            return;
-        }
-        context.pipeline().remove(this);
-        super.channelRead(context, hello);
+    }
+
+    private static void refuse(ChannelHandlerContext context, String reason) {
+        login(context).disconnect(Component.literal(reason));
     }
 
     private static ServerLoginPacketListenerImpl login(ChannelHandlerContext context) {
@@ -118,7 +141,7 @@ final class LoginHandler extends ChannelDuplexHandler {
         }
         Thread.ofVirtual().name(profile.name() + " login").start(() -> {
             try {
-                doorman.server.submit(() -> doorman.welcome(profile)).join();
+                doorman.server.submit(() -> doorman.welcome(agent)).join();
                 Object accepted = PRE_LOGIN.isPresent() ? PRE_LOGIN.get().invoke(login, profile) : profile;
                 if (connection.isConnected()) {
                     FINISH_LOGIN.invoke(login, accepted);
