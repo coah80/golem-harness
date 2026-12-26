@@ -6,9 +6,11 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.channels.ClosedChannelException;
 import java.nio.charset.StandardCharsets;
 
 final class SideDoor {
@@ -34,6 +36,9 @@ final class SideDoor {
             try (OutputStream out = new BufferedOutputStream(new Chunks(), CHUNK)) {
                 hand(request, out);
             } catch (IOException | InterruptedException | RuntimeException error) {
+                if (!channel.isActive()) {
+                    return;
+                }
                 Doorman.LOGGER.warn("Could not hand an agent '{}'", request, error);
                 byte[] reason = String.valueOf(error.getMessage()).getBytes(StandardCharsets.UTF_8);
                 write(Unpooled.buffer().writeInt(-reason.length).writeBytes(reason));
@@ -53,7 +58,12 @@ final class SideDoor {
     }
 
     private ChannelFuture write(ByteBuf bytes) {
-        return channel.pipeline().context("splitter").writeAndFlush(bytes);
+        ChannelHandlerContext exit = channel.pipeline().context("splitter");
+        if (exit == null) {
+            bytes.release();
+            return channel.newFailedFuture(new ClosedChannelException());
+        }
+        return exit.writeAndFlush(bytes);
     }
 
     private final class Chunks extends OutputStream {

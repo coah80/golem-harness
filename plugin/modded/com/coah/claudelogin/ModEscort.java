@@ -3,6 +3,7 @@ package com.coah.claudelogin;
 import io.netty.channel.Channel;
 import java.lang.reflect.Field;
 import java.util.concurrent.TimeUnit;
+import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ConfigurationTask;
@@ -44,7 +45,8 @@ final class ModEscort implements Extras.Escort {
 
     private void watchTasks(ServerConfigurationPacketListenerImpl setup) {
         channel.eventLoop().schedule(() -> server.execute(() -> {
-            if (LoginHandler.connection(channel).getPacketListener() != setup) {
+            Connection connection = LoginHandler.connection(channel);
+            if (connection == null || connection.getPacketListener() != setup) {
                 isWatchingTasks = false;
                 return;
             }

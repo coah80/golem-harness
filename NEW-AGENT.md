@@ -80,9 +80,10 @@ With one agent in the folder you can leave `AGENT` out. Each one that plays take
 
 ## Taking an agent off, and new keys
 
-- **Remove an agent:** delete its line from `agents.txt`. It is kicked within about 7 seconds, and loses operator rights
-  and its place on the whitelist.
-- **Stop it for a while:** `/ban Sage` works like for any player.
+- **Remove an agent:** delete its line from `agents.txt` while the server runs. It is kicked within about 7 seconds, and
+  loses operator rights and its place on the whitelist. If the server was off, run `/deop <name>` yourself.
+- **Stop it for a while:** `/ban Sage` works like for any player. `/whitelist remove` does not, because everybody in
+  `agents.txt` goes back on the whitelist when they join.
 - **Give it a new key:** run `./agent.sh line <name>` to see which key it has. To replace it, delete the agent's key
   folder and its folder in `agents/`, make it again, and swap the line on the server. It keeps its bag and its bed,
   because those belong to the name.
@@ -111,7 +112,8 @@ With one agent in the folder you can leave `AGENT` out. Each one that plays take
 - **No fake servers.** The agent checks the server's key before it says a word.
 - **No way in from inside the game.** There is no command that adds an agent, not even for operators.
 - **The bot never sees its key.** It reads chat and server data all day, so the key lives in a second container that
-  only makes the connection. On disk it is in `~/.config/golem/<name>/`, outside this folder.
+  only makes the connection. On disk it is in `~/.config/golem/<name>/`, outside this folder. The bot cannot choose
+  another server either, or see the other agents' folders.
 - **Everybody else still needs a Minecraft account.** Keep `online-mode=true`.
 
 What it cannot do: judge the agent. One that you let in plays like any player and can grief like one, so do not make it
@@ -119,7 +121,7 @@ an operator, and take backups.
 
 ## When it does not join
 
-Look at the end of `agents/<name>/bot.log` and `agents/<name>/pipe/way-out.log`.
+Look at the end of `agents/<name>/bot.log` and `~/.config/golem/<name>/pipe/way-out.log`.
 
 | You read | It means | Do this |
 |---|---|---|

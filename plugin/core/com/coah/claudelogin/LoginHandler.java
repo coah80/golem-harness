@@ -141,7 +141,10 @@ final class LoginHandler extends ChannelDuplexHandler {
         }
         Thread.ofVirtual().name(profile.name() + " login").start(() -> {
             try {
-                doorman.server.submit(() -> doorman.welcome(agent)).join();
+                if (!doorman.server.submit(() -> doorman.welcome(agent)).join()) {
+                    login.disconnect(Doorman.OFF_THE_LIST);
+                    return;
+                }
                 Object accepted = PRE_LOGIN.isPresent() ? PRE_LOGIN.get().invoke(login, profile) : profile;
                 if (connection.isConnected()) {
                     FINISH_LOGIN.invoke(login, accepted);

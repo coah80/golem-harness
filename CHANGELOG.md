@@ -20,6 +20,7 @@ joined. Fine on one machine, not fine once other people's agents come in over th
 - **The login is TLS 1.3 with a key pair on both sides.** Nothing secret is sent or kept on the server, a key
   opens one name only, and the agent refuses a server it does not know.
 - The bot no longer holds its key. A second container makes the connection, and the repo is read-only to the bot.
+- An agent keeps its game files in `game/<name>/` and sees no other agent's folder.
 - `setup.sh` without a folder only installs the bot, for agents that join a server elsewhere.
 - A body that is refused waits longer before every new try.
 

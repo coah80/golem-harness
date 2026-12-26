@@ -19,6 +19,7 @@ keys_of() { echo "${GOLEM_KEYS:-$HOME/.config/golem}/$1"; }
 
 set_line() {
     local file=$1 start=$2 line=$3 old text= placed=
+    shopt -s nocasematch
     while IFS= read -r old || [ -n "$old" ]; do
         if [[ $old == "$start"* ]]; then
             old=$line
@@ -26,6 +27,7 @@ set_line() {
         fi
         text+=$old$'\n'
     done < "$file"
+    shopt -u nocasematch
     if [ -z "$placed" ]; then text+=$line$'\n'; fi
     printf '%s' "$text" > "$file"
 }

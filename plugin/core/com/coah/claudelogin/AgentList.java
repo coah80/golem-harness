@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import net.minecraft.server.MinecraftServer;
@@ -36,6 +37,7 @@ final class AgentList {
     private volatile List<Agent> agents = List.of();
     private List<Agent> lastGood = List.of();
     private String lastRead;
+    private long unreadableSince;
 
     AgentList(MinecraftServer server, Path folder) throws IOException {
         this.server = server;
@@ -56,31 +58,19 @@ final class AgentList {
     }
 
     synchronized List<Agent> refresh() {
-        String text;
         try {
-            if (lastRead != null && isBeingWritten()) {
-                return List.of();
-            }
-            text = Files.readString(file);
+            return isBeingWritten() ? List.of() : take(Files.readString(file));
         } catch (IOException error) {
-            if (lastRead != null) {
-                Doorman.LOGGER.warn("Cannot read {}, so no agent can join: {}", file, error.toString());
-            }
-            agents = List.of();
-            lastRead = null;
-            return List.of();
+            return shut(error);
         }
-        if (text.equals(lastRead)) {
-            return List.of();
-        }
-        List<Agent> gone = new ArrayList<>(lastGood);
-        agents = parse(text);
-        lastGood = agents;
-        lastRead = text;
-        introduce();
-        Doorman.LOGGER.info("Agents that may join: {}", agents.isEmpty() ? "none" : String.join(", ", names()));
-        gone.removeAll(agents);
-        return gone;
+    }
+
+    boolean includes(Agent agent) {
+        return agents.contains(agent);
+    }
+
+    boolean keeps(UUID id) {
+        return find(agent -> agent.id().equals(id)).isPresent();
     }
 
     void introduce() {
@@ -89,6 +79,36 @@ final class AgentList {
 
     GameProfile profile(Agent agent) {
         return new GameProfile(agent.id(), agent.name(), looks(skins.resolve(agent.name() + ".properties")));
+    }
+
+    private List<Agent> take(String text) {
+        unreadableSince = 0;
+        if (text.equals(lastRead)) {
+            return List.of();
+        }
+        lastRead = text;
+        agents = parse(text);
+        introduce();
+        Doorman.LOGGER.info("Agents that may join: {}", agents.isEmpty() ? "none" : String.join(", ", names()));
+        return replaceLastGood(agents);
+    }
+
+    private List<Agent> shut(IOException error) {
+        agents = List.of();
+        lastRead = null;
+        long now = System.currentTimeMillis();
+        if (unreadableSince == 0) {
+            unreadableSince = now;
+            Doorman.LOGGER.warn("Cannot read {}, so no agent can join: {}", file, error.toString());
+        }
+        return now - unreadableSince < SETTLED_AFTER_MS ? List.of() : replaceLastGood(List.of());
+    }
+
+    private List<Agent> replaceLastGood(List<Agent> next) {
+        List<Agent> gone = new ArrayList<>(lastGood);
+        gone.removeAll(next);
+        lastGood = next;
+        return gone;
     }
 
     private boolean isBeingWritten() throws IOException {
@@ -134,10 +154,18 @@ final class AgentList {
         if (listed.stream().anyMatch(other -> other.isCalled(agent.name()) || other.key().equals(agent.key()))) {
             return "its name or key is already on another line";
         }
-        return belongsToPlayer(agent) ? agent.name() + " is a player of this server" : null;
+        if (lastGood.contains(agent)) {
+            return null;
+        }
+        try {
+            return belongsToPlayer(agent) ? agent.name() + " is a player of this server" : null;
+        } catch (IOException | RuntimeException error) {
+            lastRead = null;
+            return "could not check whether " + agent.name() + " is a player, trying again soon: " + error;
+        }
     }
 
-    private boolean belongsToPlayer(Agent agent) {
+    private boolean belongsToPlayer(Agent agent) throws IOException {
         for (String known : PLAYER_FILES) {
             Path path = server.getFile(known);
             if (Files.notExists(path)) {
@@ -151,8 +179,6 @@ final class AgentList {
                         return true;
                     }
                 }
-            } catch (IOException | RuntimeException error) {
-                Doorman.LOGGER.warn("Could not check {} for players called {}: {}", known, agent.name(), error.toString());
             }
         }
         return false;

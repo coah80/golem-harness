@@ -4,7 +4,6 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelPipeline;
 import io.netty.handler.ssl.SslContext;
 import java.io.IOException;
-import java.net.InetAddress;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.Collections;
@@ -28,6 +27,7 @@ public final class Doorman implements AutoCloseable {
     static final Logger LOGGER = LoggerFactory.getLogger("ClaudeLogin");
     private static final int LOOK_EVERY_SECONDS = 5;
     private static final int CONNECTIONS_PER_AGENT = 6;
+    static final Component OFF_THE_LIST = Component.literal("You are no longer on this server's list of agents");
 
     final MinecraftServer server;
     final Extras extras;
@@ -35,7 +35,7 @@ public final class Doorman implements AutoCloseable {
     final Packs packs = new Packs();
     private final SslContext tls;
     private final Map<Channel, Agent> inside = new ConcurrentHashMap<>();
-    private final Map<InetAddress, Integer> crowd = new ConcurrentHashMap<>();
+    private final Map<Object, Integer> crowd = new ConcurrentHashMap<>();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor(
         Thread.ofPlatform().daemon().name("ClaudeLogin list").factory()
     );
@@ -69,11 +69,15 @@ public final class Doorman implements AutoCloseable {
         return Collections.frequency(inside.values(), agent) <= CONNECTIONS_PER_AGENT;
     }
 
-    void welcome(Agent agent) {
+    boolean welcome(Agent agent) {
+        if (!agents.includes(agent)) {
+            return false;
+        }
         UserWhiteList allowed = server.getPlayerList().getWhiteList();
         if (!allowed.isWhiteListed(agent.nameAndId())) {
             allowed.add(new UserWhiteListEntry(agent.nameAndId()));
         }
+        return true;
     }
 
     void lookAgain() {
@@ -88,25 +92,31 @@ public final class Doorman implements AutoCloseable {
     }
 
     private void seeOut(Agent agent) {
+        if (!agents.keeps(agent.id())) {
+            forget(agent);
+        }
+        inside.forEach((channel, visitor) -> {
+            Connection connection = LoginHandler.connection(channel);
+            if (visitor.equals(agent) && connection != null) {
+                sendAway(connection);
+            }
+        });
+    }
+
+    private void forget(Agent agent) {
         PlayerList players = server.getPlayerList();
         players.getWhiteList().remove(agent.nameAndId());
         if (players.isOp(agent.nameAndId())) {
             players.deop(agent.nameAndId());
             LOGGER.info("{} is off the list, so it is no longer an operator", agent.name());
         }
-        inside.forEach((channel, visitor) -> {
-            if (visitor.equals(agent)) {
-                sendAway(LoginHandler.connection(channel));
-            }
-        });
     }
 
     private static void sendAway(Connection connection) {
-        Component reason = Component.literal("You are no longer on this server's list of agents");
         if (connection.getPacketListener() instanceof ServerCommonPacketListenerImpl joined) {
-            joined.disconnect(reason);
+            joined.disconnect(OFF_THE_LIST);
         } else {
-            connection.disconnect(reason);
+            connection.disconnect(OFF_THE_LIST);
         }
     }
 }

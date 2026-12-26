@@ -7,6 +7,8 @@ agent=${AGENT:-$(agents)}
 [ "$(wc -l <<< "$agent")" = 1 ] || fail "Say which agent, like AGENT=$(head -1 <<< "$agent") ./body.sh join"
 home=$(home_of "$agent")
 keys=$(keys_of "$agent")
+pipe=$keys/pipe
+game=$root/game/$agent
 [ -f "$home/.env" ] && [ -f "$keys/agent.key" ] || fail "There is no agent called $agent. Make it with ./agent.sh new $agent."
 name=$(tr A-Z a-z <<< "$agent")-golem
 
@@ -19,18 +21,19 @@ join() {
     host=$(setting MC_HOST)
     port=$(setting MC_PORT)
     target=${1:-${host:-127.0.0.1}:${port:-25565}}
-    mkdir -p "$home/pipe" "$root/game"
-    rm -f "$home/pipe"/*.sock
+    mkdir -p "$pipe" "$game"
+    rm -f "$pipe"/*.sock
     $engine run -d --rm --name "$name-pipe" --network host "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --read-only \
-        -v "$home/pipe:/pipe" -v "$keys:/key:ro" "$image" \
+        -v "$pipe:/pipe" -v "$keys:/key:ro" "$image" \
         /way-out.sh "$target" > /dev/null
     $engine run -d --rm --name "$name" --network none "${as_me[@]}" \
         --cap-drop ALL --security-opt no-new-privileges --memory 3g --pids-limit 400 \
         --read-only --tmpfs /tmp:exec,mode=1777 \
         -e MC_HOST=127.0.0.1 -e MC_PORT=25565 -e SIDE_DOOR=$side_door \
         -e WINDOW=/pipe/window.sock \
-        -v "$root:/golem:ro" -v "$root/game:/golem/game" -v "$home:/agent" -v "$home/pipe:/pipe" -w /agent \
+        -v "$root:/golem:ro" --tmpfs /golem/agents -v "$game:/golem/game" \
+        -v "$home:/agent" -v "$home/.env:/agent/.env:ro" -v "$pipe:/pipe" -w /agent \
         "$image" /run.sh > /dev/null
     echo "$agent is joining $target. Give it about 15 seconds (the first time a minute), then try: ./body.sh state"
 }

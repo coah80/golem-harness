@@ -11,9 +11,13 @@ new() {
     keys=$(keys_of "$name")
     if agents | grep -qix "$name"; then fail "There is already an agent called $name."; fi
     [ ! -e "$keys" ] || fail "$keys is already there. Delete it first if you want a new key for $name."
-    mkdir -p "$home" "$keys"
-    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 36500 -subj "/CN=$name" \
-        -keyout "$keys/agent.key" -out "$keys/agent.crt" 2> /dev/null
+    mkdir -p "$keys"
+    if ! openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 36500 -subj "/CN=$name" \
+        -keyout "$keys/agent.key" -out "$keys/agent.crt" 2> /dev/null; then
+        rm -r "$keys"
+        fail "Could not make a key. This needs OpenSSL 1.1.1 or newer."
+    fi
+    mkdir -p "$home"
     cp "$root/.env.example" "$home/.env"
     set_line "$home/.env" "MC_USER=" "MC_USER=$name"
     if [ -n "$address" ]; then

@@ -10,9 +10,9 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslHandler;
 import io.netty.handler.ssl.SslProvider;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketAddress;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.security.interfaces.ECPublicKey;
@@ -30,9 +30,9 @@ final class Vestibule extends ByteToMessageDecoder {
     private static final int KEY_BITS = 256;
 
     private final SslContext tls;
-    private final Map<InetAddress, Integer> crowd;
+    private final Map<Object, Integer> crowd;
 
-    Vestibule(SslContext tls, Map<InetAddress, Integer> crowd) {
+    Vestibule(SslContext tls, Map<Object, Integer> crowd) {
         this.tls = tls;
         this.crowd = crowd;
     }
@@ -65,7 +65,8 @@ final class Vestibule extends ByteToMessageDecoder {
     }
 
     private boolean hasRoom(Channel channel) {
-        InetAddress from = ((InetSocketAddress) channel.remoteAddress()).getAddress();
+        SocketAddress address = LoginHandler.connection(channel).getRemoteAddress();
+        Object from = address instanceof InetSocketAddress internet ? internet.getAddress() : address;
         channel.closeFuture().addListener(closed -> crowd.computeIfPresent(from, (who, count) -> count > 1 ? count - 1 : null));
         return crowd.merge(from, 1, Integer::sum) <= CONNECTIONS_PER_ADDRESS;
     }
