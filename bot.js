@@ -1782,7 +1782,7 @@ bot.on('health', async () => {
   while (wounds.length && Date.now() - wounds[0].t > 4000) wounds.shift()
   const burst = wounds.reduce((sum, w) => sum + w.lost, 0)
   const byPlayer = struck && lastAttrib.entity?.type === 'player'
-  const limit = bot.entity.isInLava ? 20 : burst >= 6 ? (byPlayer ? burstLimit : MOB_BURST_LIMIT) : BAIL_HEALTH
+  const limit = bot.entity.isInLava && !fireproof() ? 20 : burst >= 6 ? (byPlayer ? burstLimit : MOB_BURST_LIMIT) : BAIL_HEALTH
   if (!wounds.length || bot.health <= 0 || bot.health > limit || Date.now() - bailedAt < 8000) return
   if (!reflexes.find(r => r.name === 'bail').on) return
   const home = HOME_WATER && bot.game.dimension === 'overworld' && bot.entity.position.distanceTo(HOME_WATER) < 14
