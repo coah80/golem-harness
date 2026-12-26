@@ -31,7 +31,7 @@ final class LoginHandler extends ChannelDuplexHandler {
     private static final Field CHAT_DECODER = Reach.field(ServerGamePacketListenerImpl.class, "signedMessageDecoder");
 
     private final Doorman doorman;
-    private boolean keyMatched;
+    private Guest keyHolder;
     private boolean isPlaying;
     private Extras.Escort escort;
 
@@ -43,15 +43,15 @@ final class LoginHandler extends ChannelDuplexHandler {
     public void channelRead(ChannelHandlerContext context, Object packet) throws Exception {
         if (packet instanceof ClientIntentionPacket intention) {
             String[] said = intention.hostName().split(" ", 2);
-            keyMatched = doorman.settings.opens(said[0]);
-            if (keyMatched && said.length > 1) {
+            keyHolder = doorman.guest(guest -> guest.opensWith(said[0])).orElse(null);
+            if (keyHolder != null && said.length > 1) {
                 new SideDoor(doorman, context.channel()).serve(said[1]);
                 return;
             }
-            if (keyMatched) {
+            if (keyHolder != null) {
                 escort = doorman.extras.escort(context.channel());
             }
-            super.channelRead(context, keyMatched ? withoutKey(intention) : packet);
+            super.channelRead(context, keyHolder == null ? packet : withoutKey(intention));
             return;
         }
         if (packet instanceof ServerboundHelloPacket hello) {
@@ -64,7 +64,7 @@ final class LoginHandler extends ChannelDuplexHandler {
         }
         if (!isPlaying && listener instanceof ServerGamePacketListenerImpl game) {
             isPlaying = true;
-            CHAT_DECODER.set(game, SignedMessageChain.Decoder.unsigned(doorman.claude.id(), () -> false));
+            CHAT_DECODER.set(game, SignedMessageChain.Decoder.unsigned(keyHolder.profile().id(), () -> false));
         }
         super.channelRead(context, packet);
     }
@@ -93,35 +93,38 @@ final class LoginHandler extends ChannelDuplexHandler {
     }
 
     private void greet(ChannelHandlerContext context, ServerboundHelloPacket hello) throws Exception {
-        boolean isClaude = hello.name().equalsIgnoreCase(doorman.claude.name());
-        if (isClaude && keyMatched) {
-            logIn(context);
+        if (keyHolder != null && keyHolder.isCalled(hello.name())) {
+            logIn(context, keyHolder.profile());
             return;
         }
-        if (isClaude) {
-            ((ServerLoginPacketListenerImpl) connection(context.channel()).getPacketListener()).disconnect(Component.literal("That name is reserved"));
+        if (doorman.guest(guest -> guest.isCalled(hello.name())).isPresent()) {
+            login(context).disconnect(Component.literal("That name is reserved"));
             return;
         }
         context.pipeline().remove(this);
         super.channelRead(context, hello);
     }
 
-    private void logIn(ChannelHandlerContext context) throws IllegalAccessException {
+    private static ServerLoginPacketListenerImpl login(ChannelHandlerContext context) {
+        return (ServerLoginPacketListenerImpl) connection(context.channel()).getPacketListener();
+    }
+
+    private void logIn(ChannelHandlerContext context, GameProfile profile) throws IllegalAccessException {
         Connection connection = connection(context.channel());
-        ServerLoginPacketListenerImpl login = (ServerLoginPacketListenerImpl) connection.getPacketListener();
-        USERNAME.set(login, doorman.claude.name());
+        ServerLoginPacketListenerImpl login = login(context);
+        USERNAME.set(login, profile.name());
         if (PAPER_ID.isPresent()) {
-            PAPER_ID.get().set(login, doorman.claude.id());
+            PAPER_ID.get().set(login, profile.id());
         }
-        Thread.ofVirtual().name("Claude login").start(() -> {
+        Thread.ofVirtual().name(profile.name() + " login").start(() -> {
             try {
-                doorman.server.submit(doorman::welcome).join();
-                Object accepted = PRE_LOGIN.isPresent() ? PRE_LOGIN.get().invoke(login, doorman.claude) : doorman.claude;
+                doorman.server.submit(() -> doorman.welcome(profile)).join();
+                Object accepted = PRE_LOGIN.isPresent() ? PRE_LOGIN.get().invoke(login, profile) : profile;
                 if (connection.isConnected()) {
                     FINISH_LOGIN.invoke(login, accepted);
                 }
             } catch (ReflectiveOperationException error) {
-                Doorman.LOGGER.error("Could not log Claude in", error);
+                Doorman.LOGGER.error("Could not log {} in", profile.name(), error);
                 login.disconnect(Component.literal("Login failed"));
             }
         });
