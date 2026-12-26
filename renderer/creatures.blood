@@ -100,6 +100,12 @@ pub fn Being.read(v: std.json.Value) -> Being {
 
 fn Being.wears(b: Being, slot: u64) -> str { if slot < b.worn.len() { b.worn[slot].clone() } else { "" } }
 
+pub fn Being.glow(b: Being) -> u8 {
+    let most: u8 = 0
+    for id in [b.wears(0), b.wears(1), b.item.clone()] { most = std.num.max(most, glow_of_item(id)) }
+    most
+}
+
 pub fn skins_in(packs: Packs) -> Vec<Skin> {
     let out: Vec<Skin> = []
     for path in packs.list("/textures/entity/", ".png") {

@@ -5,6 +5,17 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-26 — into the deep dark
+
+A friend found a deep dark and asked the body along. It could not stay crouched and could not see its own feet.
+
+### Added
+- **`/quiet`** keeps the body crouched on every job, never sprints, and walks around sculk sensors and shriekers. It
+  stands up only to step off an edge, because a crouched body never drops down one.
+- **Carried lights.** A torch, lantern or lava bucket in anybody's hand lights up the picture around them, and so does
+  one lying on the ground. Before, a cave was black until a torch was placed. It changes what you see, not the
+  world: mobs still spawn in the dark.
+
 ## 2026-12-26 — the open gate
 
 A pasture gate stayed open behind the body and eighteen cows walked out.

@@ -162,6 +162,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/climb`     | —                                   | Mount and ascend a nearby ladder to its top. |
 | `/where`     | `name`                              | Player locator: live position or last-seen breadcrumb + bearing. |
 | `/blockat`   | `x y z`                             | Name + full block state of one seen block. The self-verification sense. |
+| `/quiet`     | `on`                                | Crouch all the time, never sprint, and walk around sculk sensors and shriekers. For the deep dark. |
 | `/reflexes`  | `name on`                           | List/toggle the reflex layer (combat, parry, unstuck, current_watch, narrator, trek). `parry` (off by default) stops the running job and fights whatever stands in sword reach, without chasing: use it with `combat` off in tight places. |
 | `/stance`    | `set`                               | Combat posture the reflex fights by: **guard** (default — melee closers, bow standoffs), **skirmish** (bow-first fire support, flee only blast radius), **vanguard** (chase + melee, room-clearing), **sentinel** (fight only what hits me). Get with no args. |
 
@@ -231,7 +232,7 @@ catch fire or when the last one runs out next to lava. Toggle them with `/reflex
 | `/find`     | `name count radius` | Nearest matching blocks (fuzzy names), exposed+LOS only. |
 | `/entities` | `radius`          | Nearby entities (`wearing` for armour stands, `holds` for item frames), fairness-gated (sealed-behind-rock = imperceptible). Perception = shared air ≤~34, open sky, or a clear eye-ray — `radius=128` is real sight across caverns/terrain; the server stops tracking mobs past ~128 anyway. |
 | `/listen`   | `window`          | Aggregated recent sounds (ears hear through walls fairly; danger tier self-announces). |
-| `/snapshot` | `w h hud back orbit tilt drop fresh` | A PNG of what you see (aim with `/lookat` first). `hud=1` adds hearts, hotbar and chat. `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me in the picture. `settled:false` = some terrain had not arrived yet. The camera outranges the gaze — but it's a witness with biases; verify with block data. Light is real: a near-black patch of floor is light level 0, where monsters spawn, and a warm glow is a torch, lava or a house. |
+| `/snapshot` | `w h hud back orbit tilt drop fresh` | A PNG of what you see (aim with `/lookat` first). `hud=1` adds hearts, hotbar and chat. `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me in the picture. `settled:false` = some terrain had not arrived yet. The camera outranges the gaze — but it's a witness with biases; verify with block data. Light is real: a near-black patch of floor is light level 0, where monsters spawn, and a warm glow is a torch, lava or a house. A torch in a hand lights the picture too, but not the world: put yours away to look for dark spots. |
 | `/record` | `on w h label back orbit tilt drop` | `on=1` films, `on=0` cuts and names the file in `recordings/`. Same camera moves as `/snapshot`. |
 | `/pulse`    | `since`           | Change-gated ambient narrator (pull). |
 

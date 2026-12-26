@@ -34,6 +34,7 @@ pub struct Thing {
     turns: bool
     own: bool
     leash: str
+    glow: u8
     aim: Bearing
     now: Bearing
     bare: Option<Spotted>
@@ -423,6 +424,7 @@ fn Stage.exhibited(mut s: Stage, v: std.json.Value) -> Thing {
         turns: false
         own: false
         leash: ""
+        glow: 0
         aim: at
         now: at
         bare: if kind == "head" { .Some(cell) } else { .None }
@@ -458,6 +460,7 @@ fn Stage.creature_from(mut s: Stage, v: std.json.Value) -> Thing {
         turns: true
         own: flag_of(v, "own")
         leash: text_of(v, "leash")
+        glow: being.glow()
         aim
         now: aim
         bare: .None
@@ -541,12 +544,21 @@ pub fn Stage.work(mut s: Stage) -> bool needs { std.tasks.Tasks } {
     false
 }
 
-fn Stage.lamp_at(s: Stage, b: Bearing, up: f32, lamps: Lamps) -> Point {
+fn Stage.lamp_at(s: Stage, l: Lens, b: Bearing, up: f32, lamps: Lamps) -> Point {
     let x = below(b.x)
     let y = below(b.y + up.to_f64())
     let z = below(b.z)
     let light = s.world.light(x, y, z)
-    lamps.of(if light == 0 { s.world.light_beside(x, y, z) } else { light })
+    if light == 0 { light = s.world.light_beside(x, y, z) }
+    lamps.beside(l.from_eye(b.x, b.y + up.to_f64(), b.z), (light & 15) * 4, (light >> 4) * 4)
+}
+
+fn Stage.flames(s: Stage, l: Lens) -> Vec<Flame> {
+    let out: Vec<Flame> = []
+    for t in s.things {
+        if t.glow > 0 { out.push(Flame { at: l.from_eye(t.now.x, t.now.y + (t.tall * EYE_SHARE).to_f64(), t.now.z), level: t.glow }) }
+    }
+    out
 }
 
 fn Stage.corner_of(s: Stage, at: Spotted) -> (f64, f64, f64) {
@@ -648,7 +660,7 @@ fn Stage.leads(s: Stage, l: Lens, lamps: Lamps, h: u64) -> Batch {
         let gap = point((led.now.x - holder.now.x).to_f32(), (led.now.y - holder.now.y).to_f32(), (led.now.z - holder.now.z).to_f32())
         let faces = rope(point(0.0, holder.tall * 0.5, 0.0), gap.plus(neck), picture)
         let from = l.from_eye(holder.now.x, holder.now.y, holder.now.z)
-        let lamp = s.lamp_at(holder.now, holder.tall * EYE_SHARE, lamps)
+        let lamp = s.lamp_at(l, holder.now, holder.tall * EYE_SHARE, lamps)
         let pose = Pose { place: shifted(from.x, from.y, from.z), lamp: .Some(lamp) }
         out.mesh(l, mesh_of(faces, s.world.plain, 1.0, FINE_GRAIN), pose, lamps, s.studio.pictures)
     }
@@ -666,6 +678,7 @@ pub fn Stage.picture(s: Stage, w: u64, h: u64, eye: Sight, outside: bool) -> Can
         Haze { start: far * HAZE_FROM, stop: far, color: sky }
     }
     let l = Lens.new(eye, w, h, haze)
+    lamps.carried = s.flames(l)
     let shown = s.in_sight(l, outside)
     let share = shown.len() / PARCELS + 1
     let parcels: Vec<u64> = []
@@ -682,7 +695,7 @@ pub fn Stage.picture(s: Stage, w: u64, h: u64, eye: Sight, outside: bool) -> Can
                 b.mesh(l, s.meshes.values_view()[one.at], pose, lamps, pictures)
             } else {
                 let t = s.things[one.at]
-                b.thing(l, t, s.clock, s.lamp_at(t.now, t.tall * EYE_SHARE, lamps), lamps, pictures)
+                b.thing(l, t, s.clock, s.lamp_at(l, t.now, t.tall * EYE_SHARE, lamps), lamps, pictures)
             }
         }
         b

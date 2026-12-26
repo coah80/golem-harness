@@ -65,6 +65,8 @@ pub fn glow_of(id: str, props: Props) -> u8 {
     }
 }
 
+pub fn glow_of_item(id: str) -> u8 { if named(id).path == "lava_bucket" { FULL_LIGHT } else { glow_of(id, Props.new()) } }
+
 pub fn murk_of(id: str, blocked: bool, soft: bool) -> u8 {
     let name = named(id).path
     if blocked || name == "tinted_glass" { return BLIND }

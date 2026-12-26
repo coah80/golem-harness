@@ -41,7 +41,10 @@ struct Disc { w: u64, h: u64, left: u64, top: u64, side: u64, px: Vec<u32> }
 
 pub struct Heavens { sun: Option<Disc>, moons: Vec<Disc>, clouds: Option<Disc> }
 
-pub struct Lamps { table: Vec<Point> }
+@derive(Copy)
+pub struct Flame { pub at: Point, pub level: u8 }
+
+pub struct Lamps { table: Vec<Point>, pub carried: Vec<Flame> }
 
 @derive(Copy)
 struct Orb { way: Point, along: Point, size: f32, share: f32 }
@@ -167,7 +170,7 @@ pub fn Hour.lamps(h: Hour, dimension: str) -> Lamps {
             table.push(brightened(ambient.plus(above.times(curved(sky.to_f32() / most))).plus(torch)))
         }
     }
-    Lamps { table }
+    Lamps { table, carried: [] }
 }
 
 fn brightened(p: Point) -> Point {
@@ -183,7 +186,15 @@ pub fn Lamps.at(l: Lamps, block: u8, sky: u8) -> Point {
     if block == EMISSIVE { WHOLE } else { l.table[sky.to_u64() * STEPS_OF_LIGHT + block.to_u64()] }
 }
 
-pub fn Lamps.of(l: Lamps, light: u8) -> Point { l.at((light & 15) * 4, (light >> 4) * 4) }
+@inline
+pub fn Lamps.beside(l: Lamps, at: Point, block: u8, sky: u8) -> Point {
+    let most = block.to_f32()
+    for flame in l.carried {
+        let gap = at.minus(flame.at)
+        most = std.f32.max(most, (flame.level.to_f32() - gap.dot(gap).sqrt()) * 4.0)
+    }
+    l.at(most.to_u32().to_u8(), sky)
+}
 
 fn disc(packs: Packs, name: str) -> Option<Disc> {
     let .Some(bytes) = packs.read("assets/minecraft/textures/environment/$name.png") else { return .None }

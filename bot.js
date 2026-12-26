@@ -2581,6 +2581,7 @@ const ok = (res, data) => {
 }
 const err = (res, e) => res.json({ ok: false, error: e.message || String(e), ...glance(res.req?.query.reader) })
 const { surface, swim } = require('./swim')(app, bot, { ok, err })
+require('./quiet')(app, bot, { ok })
 const ride = require('./ride')(bot, wire)
 const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride, wire })
 require('./fly')(app, bot, { ok, err, ride })
