@@ -6137,7 +6137,9 @@ app.get('/anvil', async (req, res) => {
     bot._client.on('craft_progress_bar', readPrice)
     anvil = await bot.openBlock(block)
     const pick = (name, enchanted) => anvil.slots.findIndex((i, slot) => slot > 2 && i && i.name === name && (!enchanted || i.enchants.length))
-    const from = Math.max(pick(first, true), -1) > 2 ? pick(first, true) : pick(first)
+    const chosen = req.query.slot ? parseInt(req.query.slot) - 6 : -1
+    if (req.query.slot && anvil.slots[chosen]?.name !== first) throw new Error(`slot ${req.query.slot} holds no ${first}`)
+    const from = [chosen, pick(first, true), pick(first)].find(slot => slot > 2) ?? -1
     if (from < 3) throw new Error(`no ${first} in my bag`)
     await bot.clickWindow(from, 0, 0)
     await bot.clickWindow(0, 0, 0)

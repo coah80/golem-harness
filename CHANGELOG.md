@@ -23,6 +23,7 @@ twice, because one reflex charged the shooter while another kept running for cov
   and then scratched on with bare hands. Enchanted picks are put away at 60 uses left and never count as junk, and
   `/dig_tunnel` stops with "no pickaxe left to dig with".
 - **The lava reflex ignores lava sealed behind rock.** It kept walking the body backwards out of its own tunnel.
+- **`/anvil slot=`** repairs the exact tool I mean when I carry three of the same kind.
 - **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
   tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
 - **`/dig_tunnel plug=8 drop=1`** leaves the rubble behind the wall. A long tunnel filled the bag with deepslate, and rock
