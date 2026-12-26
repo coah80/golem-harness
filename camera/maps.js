@@ -9,13 +9,15 @@ const INKS = [
   0x167e86, 0x3a8e8c, 0x562c3e, 0x14b485, 0x646464, 0xd8af93, 0x7fa796
 ]
 
+const PAINTS = Uint32Array.from({ length: 256 }, (_, ink) => {
+  const [color, shade] = [INKS[ink >> 2] || 0, SHADES[ink & 3] / 255]
+  const [red, green, blue] = [color >> 16, (color >> 8) & 255, color & 255].map(c => Math.floor(c * shade))
+  return ((ink < 4 ? 0 : 255) * 2 ** 24 + (blue << 16) + (green << 8) + red) >>> 0
+})
+
 function painted (inks) {
   const data = Buffer.alloc(SIZE * SIZE * 4)
-  inks.forEach((ink, i) => {
-    const [color, shade] = [INKS[ink >> 2] || 0, SHADES[ink & 3] / 255]
-    const rgb = [color >> 16, (color >> 8) & 255, color & 255]
-    data.set([...rgb.map(c => Math.floor(c * shade)), ink < 4 ? 0 : 255], i * 4)
-  })
+  inks.forEach((ink, i) => data.writeUInt32LE(PAINTS[ink], i * 4))
   return data
 }
 
@@ -31,10 +33,16 @@ module.exports = client => {
     if (!columns) return
     if (!drawn.has(id)) drawn.set(id, new Uint8Array(SIZE * SIZE))
     const inks = drawn.get(id)
+    let changed = !editions.has(id)
     for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < columns; col++) inks[(y + row) * SIZE + x + col] = data[row * columns + col]
+      for (let col = 0; col < columns; col++) {
+        const [at, ink] = [(y + row) * SIZE + x + col, data[row * columns + col] & 255]
+        if (inks[at] === ink) continue
+        inks[at] = ink
+        changed = true
+      }
     }
-    editions.set(id, (editions.get(id) || 0) + 1)
+    if (changed) editions.set(id, (editions.get(id) || 0) + 1)
   })
   const picture = item => {
     const id = mapId(item)

@@ -14,7 +14,7 @@ function followLeads (bot) {
   return holders
 }
 
-module.exports = function openThings (bot, tell, { maps, skins, names }) {
+module.exports = function openThings (bot, tell, { maps, skins, names, crowded }) {
   const holders = followLeads(bot)
   let shown = new Map()
   let dressed = new Set()
@@ -44,6 +44,7 @@ module.exports = function openThings (bot, tell, { maps, skins, names }) {
         JSON.stringify([at, yaw, headYaw, pitch])
       ]
       const before = shown.get(thing.key)
+      if (before && before.form !== form && picture && crowded()) continue
       if (before?.form !== form) {
         if (picture) {
           const { data, ...about } = picture()

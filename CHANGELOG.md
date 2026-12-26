@@ -10,6 +10,11 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 The body lost all its gear and began again in a cave mouth with a stone sword. A skeleton two blocks away shot it dead
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
+### Fixed
+- **A wall of map art no longer freezes the body.** The server kept refreshing 32 framed maps, and every refresh was
+  painted and queued for the renderer ten times a second. Three minutes later 2.4 GB sat in the queue and digging had
+  stopped. A refresh that changes nothing is ignored now, and a changed map waits until the queue has drained.
+
 ### Added
 - **`/furnace` takes a position.** It always picked the nearest one, so three of four furnaces in a row sat cold while
   one worked through six stacks of copper.

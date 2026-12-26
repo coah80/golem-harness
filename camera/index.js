@@ -26,7 +26,7 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
   let [lens, timers, resting, names, waiting] = [null, [], null, null, 0]
   const tell = (head, body) => lens?.tell(head, body)
   const terrain = openTerrain(bot, tell, () => names)
-  const things = openThings(bot, tell, { maps, skins, names: () => names })
+  const things = openThings(bot, tell, { maps, skins, names: () => names, crowded: () => lens?.crowded })
   let lately = ''
 
   const guarded = work => () => {

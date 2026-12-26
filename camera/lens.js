@@ -1,6 +1,7 @@
 const { spawn } = require('child_process')
 
 const SIZES = 8
+const CROWD = 4 * 1024 * 1024
 
 module.exports = class Lens {
   constructor (binary, { onTrouble, onExit }) {
@@ -59,6 +60,10 @@ module.exports = class Lens {
     sizes.writeUInt32LE(text.length, 0)
     sizes.writeUInt32LE(body.length, 4)
     this.child.stdin.write(Buffer.concat([sizes, text, body]))
+  }
+
+  get crowded () {
+    return this.child.stdin.writableLength > CROWD
   }
 
   frame (about) {
