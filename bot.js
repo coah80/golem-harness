@@ -957,6 +957,8 @@ async function clearSoftCover (p) {
 }
 
 const MOLTEN = /lava|water/
+const BUILT = /chest$|barrel|shulker_box|furnace$|smoker|crafting_table|hopper|dispenser|dropper|_door$|_sign$|_bed$|_planks$|bricks$|glass|_wool$|lantern|spawner|vault|beacon|bookshelf|enchanting_table|anvil|rail$/
+const builtAt = p => { const b = bot.blockAt(p); return b && BUILT.test(b.name) ? b.name : null }
 async function sealLeaks (cells) {
   const plug = async (p, depth = 2) => {
     const placed = await macroPlaceAt(Vec3, p.x, p.y, p.z, FILLER, false)
@@ -3450,9 +3452,15 @@ app.get('/collect', async (req, res) => {
       if (over) break
       if (!bot.entities[d.id]) continue
       const goal = new goals.GoalNear(d.position.x, d.position.y, d.position.z, digging ? 0.5 : 1)
-      try { await bot.pathfinder.goto(goal); got++ } catch {}
+      try { await bot.pathfinder.goto(goal) } catch {}
+      await bot.waitForTicks(3)
+      const left = bot.entities[d.id]
+      if (left && !over && left.position.distanceTo(bot.entity.position) < 3) {
+        try { await bot.lookAt(left.position, true); bot.setControlState('forward', true); await bot.waitForTicks(8) } catch {} finally { bot.setControlState('forward', false) }
+      }
+      if (!bot.entities[d.id]) got++
     }
-    ok(res, { walkedTo: got, of: drops.length })
+    ok(res, { pickedUp: got, of: drops.length, full: bot.inventory.emptySlotCount() === 0 || undefined })
   } catch (e) { err(res, e) } finally {
     over = true
     clearTimeout(timer)
@@ -5492,6 +5500,7 @@ app.get('/dig_tunnel', async (req, res) => {
     const length = Math.min(Math.max(1, parseInt(req.query.length || '12')), 64)
     const torchEvery = req.query.torch != null ? parseInt(req.query.torch) : 5   // 0 disables torches
     const seal = req.query.seal === '1'
+    const plugEvery = parseInt(req.query.plug || '0')
     const perp = dx !== 0 ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]]                 // wall offsets across the travel axis
     const dirName = dirParam || (dx ? (dx > 0 ? 'e' : 'w') : (dz > 0 ? 's' : 'n'))
 
@@ -5506,6 +5515,8 @@ app.get('/dig_tunnel', async (req, res) => {
         if (job.cancelled) { stop = 'cancelled'; break }
         const base = bot.entity.position.floored()
         const ahead = base.offset(dx, 0, dz), aheadHead = ahead.offset(0, 1, 0), aheadFloor = ahead.offset(0, -1, 0)
+        const built = builtAt(ahead) || builtAt(aheadHead)
+        if (built) { stop = `${built} ahead, somebody built this`; break }
         // SAFETY: refuse to breach lava/water — scan what digging ahead would expose
         for (const p of seal ? [] : [ahead.offset(dx, 0, dz), aheadHead.offset(dx, 0, dz), aheadFloor, aheadHead.offset(0, 1, 0)]) {
           const hb = bot.blockAt(p); if (isHazard(hb)) { stop = `${hb.name} ahead — stopping short of it`; break }
@@ -5551,7 +5562,7 @@ app.get('/dig_tunnel', async (req, res) => {
           const at = exposed.shift()
           const wb = bot.blockAt(at)
           if (!wb || !/_ore$|^ancient_debris$/.test(wb.name) || at.distanceTo(here) > 3) continue
-          if (at.y !== here.y && at.y !== here.y + 1 && !/diamond|emerald|debris/.test(wb.name)) continue
+          if (at.y !== here.y && at.y !== here.y + 1 && !/diamond|emerald|debris|iron|gold/.test(wb.name)) continue
           note(wb.name, at)
           await equipPick(wb)
           if (!await bot.dig(wb).then(() => true, () => false)) continue
@@ -5559,6 +5570,10 @@ app.get('/dig_tunnel', async (req, res) => {
           exposed.push(...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(o => at.offset(...o)))
         }
         if (torchEvery > 0 && step % torchEvery === 0) { await macroPlaceAt(Vec3, here.x - dx, here.y, here.z - dz, ['torch'], false); await equipPick() }
+        if (plugEvery > 0 && step % plugEvery === 2) {
+          for (const up of [0, 1]) await macroPlaceAt(Vec3, here.x - 2 * dx, here.y + up, here.z - 2 * dz, FILLER, false)
+          await equipPick()
+        }
         if (bot.inventory.emptySlotCount() === 0) { stop = 'inventory full'; break }
         job.progress(`step ${step + 1}/${length}, dug ${dug}, ores ${JSON.stringify(found)}`)
       }
@@ -5604,6 +5619,8 @@ app.get('/dig_stair', async (req, res) => {
         // block above my own head must be open or the jump hits it and the nudge stalls (the 07-11
         // "cannot climb: nudge stalled under a low ceiling" bug).
         const launch = up > 0 ? [new Vec3(b0.x, b0.y + 2, b0.z)] : []
+        const built = [feet, head, above].map(builtAt).find(Boolean)
+        if (built) { stop = `${built} ahead, somebody built this`; break }
         // SAFETY: refuse to breach lava/water or dig under fall-blocks — scan what we'd expose
         for (const p of [...launch, feet, head, above, new Vec3(nx + dx, ny, nz + dz), new Vec3(nx + dx, ny + 1, nz + dz)]) {
           const hb = bot.blockAt(p)

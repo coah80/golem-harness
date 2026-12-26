@@ -10,7 +10,16 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 The body lost all its gear and began again in a cave mouth with a stone sword. A skeleton two blocks away shot it dead
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
+### Added
+- **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
+  tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
+
 ### Changed
+- **`/dig_tunnel` and `/dig_stair` stop at anything built**, like a chest, a door or planks. After a trip home the digger
+  went straight through its own treasure chest.
+- **`/collect` counts what it really picked up.** It called a drop collected after walking near it. Now it steps onto it,
+  checks that it is gone, and says when the bag is full.
+- **`/dig_tunnel` also takes iron and gold from the floor and ceiling.**
 - **Close shooters get rushed.** With a sword or axe in the bag, at 9 health or more, a shooter within 8 blocks is
   fought. Cover is only for shooters further away, or when hurt or unarmed.
 - **The bail reflex needs a fresh wound.** It also ran home when health was only low, so a hurt body could never walk
