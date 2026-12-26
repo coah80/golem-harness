@@ -1777,7 +1777,8 @@ bot.on('health', async () => {
   const struck = lastAttrib && Date.now() - lastAttrib.t < 1500
   const attacked = struck && lastAttrib.entity && lastAttrib.entity.isValid && lastAttrib.entity.position.distanceTo(bot.entity.position) < 20
   if (lost > 0 && !struck && bot.food > 0) scorchedAt = Date.now()
-  if (lost > 0) wounds.push({ lost, t: Date.now() })
+  const fell = lost > 0 && !struck && !isBurning() && !bot.entity.isInWater && bot.food > 0 && bot.health > 4
+  if (lost > 0 && !fell) wounds.push({ lost, t: Date.now() })
   while (wounds.length && Date.now() - wounds[0].t > 4000) wounds.shift()
   const burst = wounds.reduce((sum, w) => sum + w.lost, 0)
   const byPlayer = struck && lastAttrib.entity?.type === 'player'

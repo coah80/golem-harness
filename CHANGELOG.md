@@ -30,6 +30,8 @@ twice, because one reflex charged the shooter while another kept running for cov
   to food.
 - **Mobs no longer chase the body home at 14 health.** Losing 6 in four seconds sent it home below 14, a rule made for
   fights with players. A spider and a zombie set it off at 13.6 with the fight nearly won. For mobs the line is now 10.
+- **A fall alone does not send the body home.** It dropped 14 blocks next to the ore it had climbed an hour for, and ran
+  home at 9 health with nothing chasing it. Above 4 health it now stays and eats.
 - **`/farm` works with bare hands.** It swings every 5 ticks without a sword, and picks up a sword as soon as one drops.
 
 ## 2026-12-26 — somebody wants a fight
