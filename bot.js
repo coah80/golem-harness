@@ -3067,7 +3067,7 @@ const parry = {
     jobs.stopAll()
     claimLane('strike', 10000)
     try {
-      const fight = await fenceFight([this.foe.name], 8, BAIL_HEALTH, bestSword())
+      const fight = await fenceFight([this.foe.name], 8, 0, bestSword())
       emitEvent('combat', `parried ${this.foe.name}: ${fight.swings} swings, ${fight.down} down, HP ${fight.health}`)
     } finally { releaseLane() }
   }
