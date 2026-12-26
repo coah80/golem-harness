@@ -4277,12 +4277,19 @@ app.get('/lay', (req, res) => {
       const missing = new Set()
       let left = cells.filter(c => !done(c)), laid = 0
       while (left.length && !job.cancelled) {
-        const open = left.filter(c => c.fails < 4 && !missing.has(c.name))
+        const todo = left.filter(c => c.fails < 4 && !missing.has(c.name))
+        const waits = c => c.name !== 'air' && todo.some(o => o.at.x === c.at.x && o.at.z === c.at.z && o.at.y < c.at.y)
+        const open = todo.filter(c => !waits(c))
         if (!open.length) break
         const cost = c => (c.name === 'air' ? 0 : 3) + c.fails * 8 + away(c)
-        const near = open.filter(c => away(c) < 4.4 && !inMe(c) && braced(c) && canSeeBlock(c.at, 5)).sort((a, b) => cost(a) - cost(b))[0]
+        const layer = c => c.name === 'air' ? -1000 : c.at.y
+        const byLayer = (a, b) => layer(a) - layer(b) || cost(a) - cost(b)
+        const reachable = open.filter(c => away(c) < 4.4 && braced(c)).sort(byLayer)
+        const underMe = rooted ? null : reachable.find(c => c.name !== 'air' && inMe(c))
+        const free = reachable.find(c => !inMe(c) && canSeeBlock(c.at, 5))
+        const near = free && !(underMe && layer(underMe) < layer(free)) ? free : null
         if (rooted && !near) break
-        const next = near || open.sort((a, b) => cost(a) - cost(b))[0]
+        const next = near || underMe || open.sort((a, b) => cost(a) - cost(b))[0]
         try {
           if (!near) {
             await Promise.race([bot.pathfinder.goto(new GoalReach(next.at)), new Promise(resolve => setTimeout(resolve, 9000))])
