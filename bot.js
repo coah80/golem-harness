@@ -4282,7 +4282,9 @@ app.get('/lay', (req, res) => {
         const waits = c => c.name !== 'air' && todo.some(o => o.at.x === c.at.x && o.at.z === c.at.z && o.at.y < c.at.y)
         const open = todo.filter(c => !waits(c))
         if (!open.length) break
-        const cost = c => (c.name === 'air' ? 0 : 3) + c.fails * 8 + away(c)
+        const inHand = bot.heldItem?.name
+        const swap = c => c.name === 'air' && toolFor(bot.blockAt(c.at).name)?.name !== inHand ? 2 : 0
+        const cost = c => (c.name === 'air' ? 0 : 3) + c.fails * 8 + away(c) + swap(c)
         const layer = c => c.name === 'air' ? -1000 : c.at.y
         const byLayer = (a, b) => layer(a) - layer(b) || cost(a) - cost(b)
         const reachable = open.filter(c => away(c) < 4.4 && braced(c)).sort(byLayer)
@@ -4298,7 +4300,7 @@ app.get('/lay', (req, res) => {
             if (!(away(next) < 4.4 && !inMe(next) && canSeeBlock(next.at, 5))) { next.fails++; continue }
           }
           const there = bot.blockAt(next.at)
-          if (!empty(there) && there.boundingBox === 'block') { await equipPickFor(there.name); await bot.dig(there) }
+          if (!empty(there) && there.boundingBox === 'block') { await equipPickFor(there.name); await bot.dig(there, bot.digTime(there) <= 50) }
           if (next.name !== 'air') {
             if (!bot.inventory.items().some(i => i.name === next.name)) { missing.add(next.name); continue }
             await layBlock({ name: next.name, x: next.at.x, y: next.at.y, z: next.at.z, stay: true, ...next.how }).catch(e => { if (!done(next)) throw e })

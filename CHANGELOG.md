@@ -16,6 +16,13 @@ A friend found a deep dark and asked the body along. It could not stay crouched 
   one lying on the ground. Before, a cave was black until a torch was placed. It changes what you see, not the
   world: mobs still spawn in the dark.
 
+## 2026-12-26 — faster hands
+
+### Changed
+- **`/lay` clears soft ground at the speed the tool allows.** The body turned its head slowly to every block even when
+  the shovel breaks it in one tick, so an Efficiency 4 shovel dug two blocks a second. It now looks straight at blocks
+  that break at once, and prefers the next one that suits the tool in hand. Slower blocks are unchanged.
+
 ## 2026-12-26 — the open gate
 
 A pasture gate stayed open behind the body and eighteen cows walked out.
