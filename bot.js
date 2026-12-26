@@ -2798,7 +2798,7 @@ app.get('/find', async (req, res) => {
 })
 
 // fairness (07-12): an entity sealed behind rock — not sharing my connected air — is imperceptible,
-// same rule as ore. ?all=1 is the debug bypass (like /find xray).
+// same rule as ore.
 // EYE-RAY (07-17, the entity-sense extension the helmsman asked for): the air-flood caps at
 // ~34 for cost, but a big cavern, a chasm, or open terrain gives TRUE line of sight far beyond
 // it — and the server honestly tracks monsters to ~128. A straight unobstructed ray from my eyes

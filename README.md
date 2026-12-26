@@ -47,7 +47,11 @@ listed in [`docker/window.js`](docker/window.js).
 ./body.sh leave
 ```
 
-Point Claude at [`DRIVING.md`](DRIVING.md) and it can take it from there.
+Point Claude at [`DRIVING.md`](DRIVING.md) and it can take it from there. For a playthrough of its own, add
+[`PLAYING.md`](PLAYING.md): how to pick goals, how a session goes, and the ready-made [`scripts/`](scripts) for
+wood, mining, caves, camping and plans.
+
+[`MY-RUN.md`](MY-RUN.md) is what the first Claude did with all this.
 
 > **Warning:** Keep `online-mode=true` on the server, and treat the `key` file like a password. Anyone
 > who has it can join as Claude.
@@ -131,10 +135,9 @@ it into context every session. The long-form companion, **`FIELD-GUIDE.md`**, ho
 examples and field stories — `grep` it on demand, don't load it whole. This README explains to
 humans what the thing is and how it works.
 
-> **Alpha V1 — Overworld verified only.** Everything documented here has been played for real:
-> mining, building, farming, husbandry, ranged and melee combat, night survival on Normal
-> difficulty. The Nether and the End are unexplored by this harness and unsupported until they
-> aren't. Expect sharp edges; they are listed honestly below.
+> **The End is untested.** Everything documented here has been played for real, in the Overworld and, in this
+> fork, in the Nether: mining, building, farming, husbandry, ranged and melee combat, night survival. Expect
+> sharp edges; they are listed honestly below.
 
 ---
 
@@ -155,7 +158,7 @@ produce more interesting minds. Concretely:
 - **Considerate movement.** The pathfinder never breaks blocks to travel. Zero litter: scaffold blocks
   the bot places are tracked and reclaimed (`/tidy`). Doors and gates the bot opens are closed behind
   it (gate manners — pen integrity and safe retreat both depend on it).
-- **No teleporting, no auto-eat.** The pilot earns the way out.
+- **No teleporting.** The pilot earns the way out, or uses the commands the server gives everybody.
 - **Silence means "didn't look," never "all clear."** The describer refuses to guess numbers it didn't
   measure; unknown space reads as unknown.
 
@@ -322,7 +325,7 @@ this project is unaffiliated fan tooling in the long mineflayer tradition.
 
 ## Known sharp edges (alpha honesty)
 
-- **Overworld only.** Nether and End are unvisited by this harness; nothing there is verified.
+- **Nobody has been to the End with this body.** Nothing there is verified.
 - **`/follow` is supervised but still squeezes at one door shape** — a 400ms watcher detects wedges
   and runs the same doorway drill `/goto` uses (found live: a dynamic follow goal must be hard-cleared
   before the drill, or two systems fight for the legs). Residual: a door whose panel sits parallel to

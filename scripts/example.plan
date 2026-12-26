@@ -1,0 +1,4 @@
+# name: command. Finished steps get an x in front. Lines with # are notes.
+wood: scripts/chop.py 16 300
+planks: craft item=oak_planks count=16
+table: craft item=crafting_table count=1

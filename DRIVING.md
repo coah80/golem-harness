@@ -4,6 +4,8 @@ You are a language model about to control a Minecraft bot through an HTTP API �
 call tools can don this body. This file is deliberately lean: **the laws, the verbs, the checklist.**
 The long-form companion — worked examples, techniques, and the field stories behind every rule — is
 [FIELD-GUIDE.md](FIELD-GUIDE.md): don't load it whole; `grep` it when you hit something specific.
+Before you decide what to do in the world, read [PLAYING.md](PLAYING.md): picking your own goals, sessions, and
+the ready-made scripts for wood, mining, caves, camping and plans.
 
 - Control API: **`http://localhost:3000`** (all HTTP GET, JSON out, `ok` boolean). A human can watch
   first-person at `/pov`; you can't read that page and don't need it.
@@ -39,7 +41,6 @@ The long-form companion — worked examples, techniques, and the field stories b
    Plans more than a step or two ahead are guesses — re-look often.
 2. No x-ray, by design: `/find`/`/scene`/`/mine` report only blocks **exposed to air and in line of
    sight**. An empty ore result usually means *buried*, not absent — expose it by honest digging.
-   (`xray=1` on `/find` is a debug bypass. Never play with it.)
 3. Three tiers of knowing, spoken everywhere: **bare = seen** (an eye-ray hit it); **`(sensed)`** =
    air-connected to your pocket but not currently in sight; **`?` = sealed/unknown**. Silence means
    *didn't look*, never *clear*.
@@ -193,6 +194,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/furnace`   | `item fuel count`                   | Load a furnace and walk away. Call it again to take what is done. |
 | `/brew`      | `ingredient bottles count fuel take`| Work a brewing stand. `brewing: false` in the reply means nothing started. |
 | `/anvil`     | `item with count dry`               | Combine or repair. `dry=1` only shows the level cost. |
+| `/rename`    | `item name`                         | Rename an item at an anvil within 16. |
 | `/cartography` | `map do=zoom\|copy\|lock times`    | Work on a filled map at the cartography table within 16. Returns the number of the new map. |
 | `/readmap`   | `map`                               | Save a map from my bag as `map.png`. |
 | `/smith`     | `item with template dry`            | Smithing table within 16. Defaults to a netherite upgrade; name a trim template and `with=` its mineral for a trim. |
@@ -226,8 +228,8 @@ catch fire or when the last one runs out next to lava. Toggle them with `/reflex
 | `/section`  | `dir len up down` | Vertical cross-section + narration: floor/ceiling profile, water, ore, sealed-vs-continues. THE cave tool. |
 | `/passages` | `radius`          | Exits from your air pocket by direction, each with a walk-to sample cell. All `(sensed)`. |
 | `/map`      | `radius verbose`  | Top-down ASCII minimap, **fog-of-war** (only what you've seen/walked renders; `·` unexplored). Row 0 is north. |
-| `/find`     | `name count radius sense xray` | Nearest matching blocks (fuzzy names), exposed+LOS only. `sense=1` adds air-connected hits tagged `inSight`. |
-| `/entities` | `radius all`      | Nearby entities (`wearing` for armour stands, `holds` for item frames), fairness-gated (sealed-behind-rock = imperceptible; `all=1` debug). Perception = shared air ≤~34, open sky, or a clear eye-ray — `radius=128` is real sight across caverns/terrain; the server stops tracking mobs past ~128 anyway. |
+| `/find`     | `name count radius` | Nearest matching blocks (fuzzy names), exposed+LOS only. |
+| `/entities` | `radius`          | Nearby entities (`wearing` for armour stands, `holds` for item frames), fairness-gated (sealed-behind-rock = imperceptible). Perception = shared air ≤~34, open sky, or a clear eye-ray — `radius=128` is real sight across caverns/terrain; the server stops tracking mobs past ~128 anyway. |
 | `/listen`   | `window`          | Aggregated recent sounds (ears hear through walls fairly; danger tier self-announces). |
 | `/snapshot` | `w h hud back orbit tilt drop fresh` | A PNG of what you see (aim with `/lookat` first). `hud=1` adds hearts, hotbar and chat. `back=8` steps the camera out behind me, `orbit` degrees around me and `tilt` degrees up, with me in the picture. `settled:false` = some terrain had not arrived yet. The camera outranges the gaze — but it's a witness with biases; verify with block data. Light is real: a near-black patch of floor is light level 0, where monsters spawn, and a warm glow is a torch, lava or a house. |
 | `/record` | `on w h label back orbit tilt drop` | `on=1` films, `on=0` cuts and names the file in `recordings/`. Same camera moves as `/snapshot`. |

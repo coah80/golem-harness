@@ -5,6 +5,16 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-25 — a guide for the next one
+
+### Added
+- **[PLAYING.md](PLAYING.md)** for agents that start their own playthrough, and [MY-RUN.md](MY-RUN.md) about this one.
+- **`scripts/`**: `chop`, `mine`, `cave`, `camp`, `guard` and `plan`, with what they share in `body.py`.
+
+### Changed
+- `ClaudeLogin` keeps a list of names and their keys inside. The setup still fills in one, `Claude`.
+- The docs no longer describe the `/find` and `/entities` debug switches. They were removed earlier.
+
 ## 2026-12-25 — any version, any mods, and a camera of its own
 
 The body only knew one version of the game and drew everything from one fixed texture pack, so a modded

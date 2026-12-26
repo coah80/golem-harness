@@ -93,10 +93,6 @@ eyes). `/find`, `/come`, `/mine`, `/gather`, and `/scene`'s resource hints all h
 > not — that's x-ray, and it makes prospecting a cheat instead of a game. The harness filters it out on
 > purpose so play stays honest. Prospect like a real miner: read the surface, follow exposed stone, dig.
 
-There is a debug bypass — **`/find?name=<block>&xray=1`** returns the raw unfiltered search (buried blocks
-included). Use it only for diagnostics (e.g. confirming a vein exists behind a wall), **never as a way to
-play** — pathing to xray hits is exactly the cheating this filter removes.
-
 ### The three tiers of knowing
 
 Perception reports carry an honesty vocabulary. Trust it and speak it back:
