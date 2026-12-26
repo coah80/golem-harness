@@ -11,6 +11,8 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Added
+- **`/furnace` takes a position.** It always picked the nearest one, so three of four furnaces in a row sat cold while
+  one worked through six stacks of copper.
 - **A well-enchanted pickaxe digs plain rock too.** The digger always chose the cheapest pick, so a fresh Efficiency IV
   diamond one stayed in the bag while a stone one chewed through deepslate. A pick with Efficiency III+, Unbreaking II+
   and 400 uses left now goes first.

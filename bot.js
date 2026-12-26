@@ -6222,8 +6222,13 @@ app.get('/furnace', async (req, res) => {
   let furnace
   try {
     if (!ready) return err(res, new Error('not ready'))
-    const block = bot.findBlock({ matching: ['furnace', 'blast_furnace', 'smoker'].flatMap(n => resolveBlockIds(n)), maxDistance: 8 })
+    const matching = ['furnace', 'blast_furnace', 'smoker'].flatMap(n => resolveBlockIds(n))
+    const at = [req.query.x, req.query.y, req.query.z].map(Number)
+    const chosen = at.every(Number.isFinite) ? bot.blockAt(new (require('vec3').Vec3)(...at)) : null
+    if (chosen && !matching.includes(chosen.type)) return err(res, new Error(`that is ${chosen.name}, not a furnace`))
+    const block = chosen || bot.findBlock({ matching, maxDistance: 8 })
     if (!block) return err(res, new Error('no furnace within 8'))
+    if (bot.entity.position.distanceTo(block.position) > 16) return err(res, new Error('that furnace is more than 16 away'))
     await bot.pathfinder.goto(new goals.GoalNear(block.position.x, block.position.y, block.position.z, 2))
     furnace = await bot.openFurnace(block)
     const brief = (i) => i ? { name: i.name, count: i.count } : null

@@ -194,7 +194,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). |
 | `/sleep` `/wake` | —                               | Bed in, bed out. |
 | `/slots`     | `x y z take put slot count from`    | A container slot by slot; `take=0,1` or `put=<item> slot=N`. |
-| `/furnace`   | `item fuel count`                   | Load a furnace and walk away. Call it again to take what is done. |
+| `/furnace`   | `item fuel count x y z`             | Load a furnace and walk away. Call it again to take what is done. Without a position it uses the nearest one. |
 | `/brew`      | `ingredient bottles count fuel take`| Work a brewing stand. `brewing: false` in the reply means nothing started. |
 | `/anvil`     | `item with count slot dry`          | Combine or repair; `slot` picks one of several alike. `dry=1` only shows the level cost. |
 | `/rename`    | `item name`                         | Rename an item at an anvil within 16. |
