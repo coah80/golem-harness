@@ -2367,7 +2367,7 @@ reflexes.unshift({
       const hits = []
       for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) {
         const b = bot.blockAt(new V(p.x + dx, p.y + dy, p.z + dz))
-        if (b && b.name === 'lava') {
+        if (b && b.name === 'lava' && NEIGHBOURS.some(o => { const n = bot.blockAt(b.position.offset(...o)); return n && n.name !== 'lava' && n.boundingBox === 'empty' })) {
           hits.push({ dx, dz, d: Math.abs(dx) + Math.abs(dz), dir: compass(dx, dz) || 'UNDER ME', key: `${p.x + dx},${p.y + dy},${p.z + dz}` })
         }
       }
@@ -2478,6 +2478,7 @@ function neededPickTier(blockName) {
   if (/(iron|lapis|copper)_ore/.test(n)) return 1
   return 0
 }
+const tooPrecious = i => (i.enchants || []).length > 0 && i.maxDurability - (i.durabilityUsed || 0) <= 60
 const FORTUNE_PAYS = /(diamond|emerald|lapis|coal|quartz|redstone|iron|gold|copper)_ore/
 const TOOL_FOR = { 'mineable/axe': '_axe', 'mineable/shovel': '_shovel' }
 function toolFor (blockName = '') {
@@ -2486,7 +2487,7 @@ function toolFor (blockName = '') {
   const suffix = Object.keys(TOOL_FOR).find(kind => material.includes(kind))
   const tool = suffix && bot.inventory.items().find(i => i.name.endsWith(TOOL_FOR[suffix]))
   if (tool) return tool
-  const picks = bot.inventory.items().filter(i => PICK_TIER[i.name] !== undefined)
+  const picks = bot.inventory.items().filter(i => PICK_TIER[i.name] !== undefined && !tooPrecious(i))
     .sort((a, b) => PICK_TIER[a.name] - PICK_TIER[b.name])
   if (!picks.length) return null
   const need = neededPickTier(blockName)
@@ -5433,17 +5434,18 @@ function strideable (cell) {
 }
 async function stride (dx, dz, steps, job) {
   const from = bot.entity.position.floored()
-  const gone = () => { const p = bot.entity.position.floored(); return Math.abs(p.x - from.x) + Math.abs(p.z - from.z) }
+  const gone = () => { const p = bot.entity.position.floored(); return (p.x - from.x) * dx + (p.z - from.z) * dz }
   let dug = 0, idle = 0, last = 0
   try {
     while (!job.cancelled && gone() < steps && idle < 30) {
       const base = bot.entity.position.floored()
-      if (base.y !== from.y || bot.health < BAIL_HEALTH) break
+      if (base.y !== from.y || gone() < last || bot.health < BAIL_HEALTH) break
       let open = 0
       while (open < 3 && strideable(base.offset(dx * (open + 1), 0, dz * (open + 1)))) open++
       if (!open) break
       const cells = Array.from({ length: open }, (_, k) => base.offset(dx * (k + 1), 0, dz * (k + 1))).flatMap(c => [c.offset(0, 1, 0), c])
       const next = cells.findIndex(c => bot.blockAt(c)?.boundingBox === 'block')
+      if (next === -1 || !dug) await bot.lookAt(base.offset(0.5 + dx * 6, 1.5, 0.5 + dz * 6), true)
       bot.setControlState('forward', next === -1 || next > 1)
       if (next === -1) await bot.waitForTicks(1)
       else {
@@ -5454,9 +5456,9 @@ async function stride (dx, dz, steps, job) {
       idle = gone() === last ? idle + 1 : 0
       last = gone()
     }
-  } catch (e) { console.log('[stride]', e.message) } finally { bot.setControlState('forward', false) }
+  } catch (e) { console.log(`[stride] ${e.message}`) } finally { bot.setControlState('forward', false) }
   await bot.waitForTicks(3)
-  return { dug, moved: gone() }
+  return { dug, moved: Math.max(0, gone()) }
 }
 
 async function nudgeInto (target, climbing, timeoutMs = 3000) {
@@ -5540,7 +5542,7 @@ const isHazard = b => b && /lava|water|^sculk/.test(b.name)
 const SPOIL = new Set([...FILLER, 'gravel', 'calcite', 'flint', 'raw_copper'])
 async function dropSpoil (dx, dz) {
   const items = bot.inventory.items()
-  const worn = items.filter(i => PICK_TIER[i.name] !== undefined && i.maxDurability - (i.durabilityUsed || 0) <= 8)
+  const worn = items.filter(i => PICK_TIER[i.name] !== undefined && !(i.enchants || []).length && i.maxDurability - (i.durabilityUsed || 0) <= 8)
   const kept = {}
   const rock = items.filter(i => SPOIL.has(i.name)).sort((a, b) => b.count - a.count).filter(i => {
     const first = /^cobble/.test(i.name) && !kept[i.name]
@@ -5587,6 +5589,7 @@ app.get('/dig_tunnel', async (req, res) => {
           step += run.moved
           if (step >= length) break
         }
+        if (!bot.inventory.items().some(i => PICK_TIER[i.name] !== undefined && !tooPrecious(i))) { stop = 'no pickaxe left to dig with'; break }
         const base = bot.entity.position.floored()
         const ahead = base.offset(dx, 0, dz), aheadHead = ahead.offset(0, 1, 0), aheadFloor = ahead.offset(0, -1, 0)
         const built = builtAt(ahead) || builtAt(aheadHead)

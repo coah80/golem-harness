@@ -19,6 +19,10 @@ twice, because one reflex charged the shooter while another kept running for cov
 - **`/dig_tunnel fast=1` keeps walking.** Every step used to stop, dig, nudge and settle, about one block a second even
   when the rock broke in a tick. It now holds forward and digs up to three cells ahead, about five blocks a second, and
   falls back to the careful step for hazards, loose ceilings, gaps, other people's blocks and ore worth stopping for.
+- **An enchanted pickaxe is never dug to pieces.** The fast tunnel ate a whole Efficiency, Fortune and Unbreaking pick
+  and then scratched on with bare hands. Enchanted picks are put away at 60 uses left and never count as junk, and
+  `/dig_tunnel` stops with "no pickaxe left to dig with".
+- **The lava reflex ignores lava sealed behind rock.** It kept walking the body backwards out of its own tunnel.
 - **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
   tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
 - **`/dig_tunnel plug=8 drop=1`** leaves the rubble behind the wall. A long tunnel filled the bag with deepslate, and rock
