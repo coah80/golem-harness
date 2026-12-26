@@ -41,6 +41,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 - **`/collect` counts what it really picked up.** It called a drop collected after walking near it. Now it steps onto it,
   checks that it is gone, and says when the bag is full.
 - **`/dig_tunnel` also takes iron and gold from the floor and ceiling.**
+- **`/dig_tunnel` and `/dig_stair` start from soul sand.** Feet on soul sand sit an eighth of a block low, so the digger
+  worked one block too deep and stalled against the wall it never opened.
 - **Close shooters get rushed.** With a sword or axe in the bag, at 9 health or more, a shooter within 8 blocks is
   fought. Cover is only for shooters further away, or when hurt or unarmed.
 - **The bail reflex needs a fresh wound.** It also ran home when health was only low, so a hurt body could never walk

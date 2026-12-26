@@ -5557,6 +5557,7 @@ const isHazard = b => b && /lava|water|^sculk/.test(b.name)
 // path with torches, and STOPS on lava/water/bedrock/floor-gap/full-inventory. Fairness floor
 // intact — it only ever digs where it stands, one block at a time, seeing what a miner sees.
 const SPOIL = new Set([...FILLER, 'gravel', 'calcite', 'flint', 'raw_copper'])
+const standing = () => bot.entity.position.offset(0, 0.2, 0).floored()
 async function dropSpoil (dx, dz) {
   const items = bot.inventory.items()
   const worn = items.filter(i => PICK_TIER[i.name] !== undefined && !(i.enchants || []).length && i.maxDurability - (i.durabilityUsed || 0) <= 8)
@@ -5600,14 +5601,14 @@ app.get('/dig_tunnel', async (req, res) => {
       for (let step = 0; step < length && !stop; step++) {
         if (job.cancelled) { stop = 'cancelled'; break }
         if (req.query.fast === '1' && !seal) {
-          await equipPickFor(bot.blockAt(bot.entity.position.floored().offset(dx, 0, dz))?.name)
+          await equipPickFor(bot.blockAt(standing().offset(dx, 0, dz))?.name)
           const run = await stride(dx, dz, Math.min(length - step, plugEvery ? Math.max(1, plugAt - step) : length), job)
           dug += run.dug
           step += run.moved
           if (step >= length) break
         }
         if (!bot.inventory.items().some(i => PICK_TIER[i.name] !== undefined && !tooPrecious(i))) { stop = 'no pickaxe left to dig with'; break }
-        const base = bot.entity.position.floored()
+        const base = standing()
         const ahead = base.offset(dx, 0, dz), aheadHead = ahead.offset(0, 1, 0), aheadFloor = ahead.offset(0, -1, 0)
         const built = builtAt(ahead) || builtAt(aheadHead)
         if (built) { stop = `${built} ahead, somebody built this`; break }
@@ -5652,7 +5653,7 @@ app.get('/dig_tunnel', async (req, res) => {
         stalls = 0
         const beside = perp.concat([[dx, dz]]).some(([ox, oz]) => bot.blockAt(ahead.offset(ox, -1, oz))?.boundingBox !== 'block')
         bot.setControlState('sneak', beside)
-        const here = bot.entity.position.floored()
+        const here = standing()
         const exposed = [[0, 2, 0], [0, -1, 0], ...perp.flatMap(([ox, oz]) => [[ox, 0, oz], [ox, 1, oz]])].map(o => here.offset(...o))
         while (exposed.length) {
           const at = exposed.shift()
@@ -5710,7 +5711,7 @@ app.get('/dig_stair', async (req, res) => {
       // (per-step movement uses the shared module-scope nudgeInto — see above the /dig_tunnel route)
       for (let s = 0; s < steps && !stop; s++) {
         if (job.cancelled) { stop = 'cancelled'; break }
-        const b0 = bot.entity.position.floored()
+        const b0 = standing()
         const nx = b0.x + dx, nz = b0.z + dz, ny = b0.y + up
         const tread = new Vec3(nx, ny - 1, nz), feet = new Vec3(nx, ny, nz), head = new Vec3(nx, ny + 1, nz), above = new Vec3(nx, ny + 2, nz)
         // ASCENDING needs LAUNCH clearance too: the climb-nudge jumps from the CURRENT cell, so the
