@@ -154,7 +154,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/toss`      | `name count to`                     | Drop items — `to=<player>` throws them toward a teammate (the GIVE verb). |
 | `/eat`       | —                                   | Eat from inventory. Fails silently if a job owns the hand — eat between jobs. |
 | `/fish`      | `count x y z`                       | **Job.** Cast the rod (`count` ≤32); `x y z` aims at seen WATER, omit for current facing. Catches named by pocket-diff, emitted as events. |
-| `/strike`    | `name item`                         | ⚔️ One deliberate charged melee swing. Approaches. Refuses creeper-melee, and players unless that player (by username) hit me in the last 5 minutes. |
+| `/strike`    | `name id item`                        | ⚔️ One deliberate charged melee swing. Approaches. Refuses creeper-melee, and players unless that player (by username) hit me in the last 5 minutes. |
 | `/shoot`     | `name`                              | ⚔️ Bow: full charge, loose. No approach, LOS ≤70, leads a moving target. Same player rule as `/duel`; creepers allowed. |
 | `/guard`     | `on`                                | ⚔️ Raise/lower the offhand shield (manual posture; the reflex manages it in fights). |
 | `/brace`     | `sec`                               | ⚔️ Pilot-hold (cap 30s): legs answer no reflex but true survival (creeper fuse, HP-critical, drowning). For deliberate moments; `/stop` releases early. |

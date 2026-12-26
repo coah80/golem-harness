@@ -2944,8 +2944,9 @@ app.get('/strike', async (req, res) => {
     const here = bot.entity.position
     const target = Object.values(bot.entities)
       .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(here) <= 16)
+      .filter(en => !req.query.id || en.id === Number(req.query.id))
       .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))[0]
-    if (!target) return err(res, new Error(`no ${ename} within 16`))
+    if (!target) return err(res, new Error(`no ${ename}${req.query.id ? ' ' + req.query.id : ''} within 16`))
     if (!mayHit(target)) {
       return err(res, new Error('refusing: only a player in war.json or one who hit me in the last 5 minutes gets hit back'))
     }
@@ -2953,18 +2954,15 @@ app.get('/strike', async (req, res) => {
       return err(res, new Error('refusing: never melee a creeper — flee is the law'))
     }
     claimLane('strike', 20000)                     // soft lane: the approach + swings are MINE (07-21)
-    // ?max=N (07-21 latency session): bounded swing SEQUENCE in one round trip — re-acquire,
+    // ?max=N (07-21 latency session): bounded swing SEQUENCE in one round trip —
     // approach, charged swing, dead-watch, repeat. Exits honestly: dead / target gone / max.
     const max = Math.min(5, Math.max(1, parseInt(req.query.max || '1')))
     let struckAt = null, dead = false, swings = 0
     for (let i = 0; i < max && !dead; i++) {
       const p0 = bot.entity.position
-      const tgt = i === 0 ? target : Object.values(bot.entities)
-        .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(p0) <= 16)
-        .sort((a, b) => a.position.distanceTo(p0) - b.position.distanceTo(p0))[0]
-      if (!tgt) break
-      if (tgt.position.distanceTo(p0) > 3) {
-        await bot.pathfinder.goto(new goals.GoalNear(tgt.position.x, tgt.position.y, tgt.position.z, 2))
+      if (target.position.distanceTo(p0) > 16) break
+      if (target.position.distanceTo(p0) > 3) {
+        await bot.pathfinder.goto(new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2))
       }
       const alreadyHeld = bot.heldItem && bot.heldItem.name === iname
       await bot.equip(it, 'hand')
@@ -2972,15 +2970,15 @@ app.get('/strike', async (req, res) => {
       // swinging immediately after equip lands a token-damage hit. ~13 ticks recharges a sword fully.
       if (!alreadyHeld) await bot.waitForTicks(13)
       else if (i > 0) await bot.waitForTicks(11)   // between loop swings: full recharge, no token hits
-      await bot.lookAt(tgt.position.offset(0, 0.6, 0), true)
+      await bot.lookAt(target.position.offset(0, 0.6, 0), true)
       await bot.waitForTicks(2)                    // the tick race: aim packet lands NEXT tick
-      struckAt = tgt.position.clone()
-      bot.attack(tgt)
+      struckAt = target.position.clone()
+      bot.attack(target)
       swings++
       // watch for the despawn instead of guessing a delay (the 700ms check called a real kill a miss)
       for (let w = 0; w < 15 && !dead; w++) {
         await new Promise(r => setTimeout(r, 100))
-        dead = !bot.entities[tgt.id] || (tgt.health !== undefined && tgt.health <= 0)
+        dead = !bot.entities[target.id] || (target.health !== undefined && target.health <= 0)
       }
     }
     if (dead && struckAt) {
