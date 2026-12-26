@@ -25,6 +25,7 @@ A pasture gate stayed open behind the body and eighteen cows walked out.
   and forgot the gate. It now waits up to 1.5 s for the block to change.
 - **`/lay` works from the bottom up.** It used to take the nearest cell first, so filling a pit put a lid on it and
   left a dark hole. It now lays the lowest layer in reach and steps aside before it walls itself in.
+- `/snapshot back=…` works with your back against a block. It crashed when the camera ray began inside one.
 - Big pictures finish. The renderer's 30 s rest started when a picture began and could end it halfway.
 - Framed maps are painted when a picture needs them, not ten times a second. A wall of maps took most of a CPU core.
 

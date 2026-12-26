@@ -11,6 +11,7 @@ module.exports = function placeOutside (bot, { back, orbit, tilt, drop }) {
   const behind = new Vec3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
   const subject = bot.entity.position.offset(0, (bot.entity.eyeHeight || EYES) - drop, 0)
   const wall = bot.world.raycast(subject, behind, back, block => block.boundingBox === 'block')
-  const room = wall ? Math.max(CLOSEST, wall.intersect.distanceTo(subject) - FROM_WALL) : back
+  const reach = wall?.intersect ? wall.intersect.distanceTo(subject) - FROM_WALL : 0
+  const room = wall ? Math.max(CLOSEST, reach) : back
   return { back: room, turn, pitch, drop }
 }
