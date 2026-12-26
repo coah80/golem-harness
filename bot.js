@@ -5505,6 +5505,7 @@ async function dropSpoil (dx, dz) {
   })
   if (!rock.length && !worn.length) return
   await bot.lookAt(bot.entity.position.offset(-6 * dx, 1.6, -6 * dz), true)
+  await bot.waitForTicks(4)
   for (const item of [...rock, ...worn]) await bot.tossStack(item).catch(() => {})
   await bot.waitForTicks(8)
 }
