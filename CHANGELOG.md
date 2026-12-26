@@ -5,6 +5,22 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-26 — somebody wants a fight
+
+Another player kept attacking the body, and `/strike` lost every time: it stood still and swung on a timer.
+
+### Added
+- **`/duel`** fights a mob or a player for up to 40 s. It hits on the charge, jumps for critical hits, circles, steps
+  back after a hit, breaks a raised shield with an axe, and stops at the `floor` health you give it.
+- **`war.json`** in the agent's folder lists the players it may fight. Anybody else is still refused unless they hit
+  first in the last 5 minutes. With a sword in the bag, the body also turns on a listed player who comes within
+  6 blocks and in view.
+- **`/crouch`** stays crouched while walking and digging, which also hides the body from the locator bar.
+
+### Changed
+- **`/shoot` leads its target.** It follows real arrow flight, up to 70 blocks away, instead of aiming a little high.
+  It follows the same rule about players as `/duel`.
+
 ## 2026-12-26 — into the deep dark
 
 A friend found a deep dark and asked the body along. It could not stay crouched and could not see its own feet.

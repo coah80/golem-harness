@@ -29,6 +29,7 @@ const session = versions.open({ host: HOST, port: PORT, version: VERSION })
 
 const mineflayer = require('mineflayer')
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
+const { loose } = require('./archery')
 const plainStepCost = Movements.prototype.exclusionStep
 Movements.prototype.exclusionStep = function (block) {
   const onMagma = block.position && this.getBlock(block.position, 0, -1, 0).name === 'magma_block'
@@ -1933,17 +1934,7 @@ async function drawAndLoose (target) {
   const alreadyHeld = bot.heldItem && bot.heldItem.slot === bow.slot
   await bot.equip(bow, 'hand')
   if (!alreadyHeld) await bot.waitForTicks(4)
-  const dist = target.position.distanceTo(bot.entity.position)
-  const aim = () => target.position.offset(0, 1.0 + dist * 0.018, 0)   // chest-height + hold-over
-  await bot.lookAt(aim(), true)
-  await bot.waitForTicks(2)                       // the tick race, as ever
-  bot.activateItem()                              // draw...
-  await new Promise(r => setTimeout(r, 1150))     // ...full charge
-  if (!bot.entities[target.id]) { try { bot.deactivateItem() } catch (e) {} ; return true }
-  await bot.lookAt(aim(), true)                   // re-aim in case the target shuffled
-  await bot.waitForTicks(2)
-  bot.deactivateItem()                            // loose!
-  return true
+  return loose(bot, target)
 }
 const AGGRO_CONFIRMED = new Map()          // entityId -> {name, t} — fed by damage attribution
 let threatDebugUntil = 0                   // /threatdebug window: score players, narrate only
@@ -2924,6 +2915,9 @@ app.get('/useon', async (req, res) => {
 // NEVER melees creepers (detect→flee is law — refuse loudly so the pilot never learns the habit).
 const SELF_DEFENCE_MS = 300000
 const attackedMeAt = new Map()
+const atWarWith = username => {
+  try { return JSON.parse(fs.readFileSync('./war.json')).includes(username) } catch { return false }
+}
 const startedIt = username => Date.now() - (attackedMeAt.get(username) || 0) < SELF_DEFENCE_MS
 app.get('/strike', async (req, res) => {
   try {
@@ -2938,8 +2932,8 @@ app.get('/strike', async (req, res) => {
       .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(here) <= 16)
       .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))[0]
     if (!target) return err(res, new Error(`no ${ename} within 16`))
-    if ((target.type === 'player' || (bot.players && Object.values(bot.players).some(p => p.entity === target))) && !startedIt(target.username)) {
-      return err(res, new Error('refusing: only a player who hit me in the last 5 minutes gets hit back'))
+    if (!mayHit(target)) {
+      return err(res, new Error('refusing: only a player in war.json or one who hit me in the last 5 minutes gets hit back'))
     }
     if (/creeper/.test(String(target.name))) {
       return err(res, new Error('refusing: never melee a creeper — flee is the law'))
@@ -2981,6 +2975,9 @@ app.get('/strike', async (req, res) => {
     ok(res, { struck: ename, with: iname, swings, at: struckAt ? round(struckAt) : null, killed: dead, note: dead ? 'walked to drops' : swings ? 'still standing — swing again deliberately' : 'target left reach' })
   } catch (e) { err(res, e) } finally { releaseLane() }
 })
+
+const mayHit = foe => !(foe.type === 'player' || Object.values(bot.players || {}).some(p => p.entity === foe)) || startedIt(foe.username) || atWarWith(foe.username)
+const swordFight = require('./duel')(app, bot, { ok, err, inView, bestSword, mayHit, claimLane, releaseLane, safeStop, goals, drawAndLoose })
 
 async function fenceFight (names, seconds, floor, it) {
   const Vec3 = require('vec3').Vec3
@@ -3063,6 +3060,22 @@ const parry = {
 }
 reflexes.unshift(parry)
 
+const guard = {
+  name: 'guard', on: false, active: false,
+  check () {
+    if (Date.now() < pilotLane.until && pilotLane.why === 'strike') return false
+    this.foe = Object.values(bot.entities).find(e =>
+      e.username && e.position && atWarWith(e.username) && e.position.distanceTo(bot.entity.position) < 6 && inView(e))
+    return !!this.foe && !!bestSword()
+  },
+  async act () {
+    jobs.stopAll()
+    const fight = await swordFight(this.foe.username, 15, 6)
+    emitEvent('combat', `guard met ${fight.foe}: ${fight.why}, ${fight.swings} swings, ${fight.crits} crits, HP ${fight.health}`)
+  }
+}
+reflexes.unshift(guard)
+
 app.get('/fence', async (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
   const names = String(req.query.name || '').split(',').filter(Boolean)
@@ -3079,9 +3092,9 @@ app.get('/fence', async (req, res) => {
 // ---- /shoot (07-15, built the day the helmsman handed me a bow): the ranged verb — draw, hold a full
 // charge (~1.1s), loose. Bow is my PRIMARY weapon by doctrine (suits pilot latency), and unlike
 // /strike it may target creepers — shooting them from range is exactly what the doctrine orders.
-// Players stay refused, same as /strike. v1 aim: lookAt with a small distance-scaled elevation
-// hold-over (no hawkeye ballistics yet — good inside ~20 blocks; tune the 0.018 live). No
-// approach walk: ranged means shoot from where I stand; needs LOS and <=25 blocks.
+// Players stay refused, same as /strike. The aim comes from archery.js: real arrow flight plus
+// a lead on a moving target. No approach walk: ranged means shoot from where I stand; needs LOS
+// and <=70 blocks.
 app.get('/shoot', async (req, res) => {
   try {
     if (!ready) return err(res, new Error('not ready'))
@@ -3100,11 +3113,11 @@ app.get('/shoot', async (req, res) => {
       if (!bot.inventory.items().some(x => x.name === 'arrow')) { outcome = 'no-arrows'; break }
       const here = bot.entity.position
       const target = Object.values(bot.entities)
-        .filter(en => en !== bot.entity && en.position && (en.name === ename || en.displayName === ename) && en.position.distanceTo(here) <= 25)
+        .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(here) <= 70)
         .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))[0]
-      if (!target) { outcome = shots.length ? 'no-target' : null; if (!shots.length) return err(res, new Error(`no ${ename} within 25`)); break }
-      if (target.type === 'player' || (bot.players && Object.values(bot.players).some(p => p.entity === target))) {
-        return err(res, new Error('refusing: never shoot players'))
+      if (!target) { outcome = shots.length ? 'no-target' : null; if (!shots.length) return err(res, new Error(`no ${ename} within 70`)); break }
+      if (!mayHit(target)) {
+        return err(res, new Error('refusing: only a player in war.json or one who hit me in the last 5 minutes gets shot at'))
       }
       const dist = target.position.distanceTo(here)
       if (!await drawAndLoose(target)) { outcome = 'no line of sight'; break }
@@ -3858,6 +3871,13 @@ app.get('/beacon', async (req, res) => {
     if (window) bot.closeWindow(window)
     err(res, e)
   }
+})
+let crouched = false
+bot.on('physicsTick', () => { if (crouched && !bot.getControlState('sneak')) bot.setControlState('sneak', true) })
+app.get('/crouch', (req, res) => {
+  crouched = req.query.on !== '0'
+  bot.setControlState('sneak', crouched)
+  ok(res, { crouched })
 })
 app.get('/withdraw', async (req, res) => {
   try {

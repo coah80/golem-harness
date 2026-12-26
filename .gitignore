@@ -13,6 +13,7 @@ stop.flag
 seen.json
 stash.json
 waypoints.json
+war.json
 journal.md
 session.json
 catalogue.json.gz

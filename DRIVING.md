@@ -155,7 +155,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/eat`       | —                                   | Eat from inventory. Fails silently if a job owns the hand — eat between jobs. |
 | `/fish`      | `count x y z`                       | **Job.** Cast the rod (`count` ≤32); `x y z` aims at seen WATER, omit for current facing. Catches named by pocket-diff, emitted as events. |
 | `/strike`    | `name item`                         | ⚔️ One deliberate charged melee swing. Approaches. Refuses creeper-melee, and players unless that player (by username) hit me in the last 5 minutes. |
-| `/shoot`     | `name`                              | ⚔️ Bow: full charge, loose. No approach, LOS ≤25. Refuses players; creepers allowed. |
+| `/shoot`     | `name`                              | ⚔️ Bow: full charge, loose. No approach, LOS ≤70, leads a moving target. Same player rule as `/duel`; creepers allowed. |
 | `/guard`     | `on`                                | ⚔️ Raise/lower the offhand shield (manual posture; the reflex manages it in fights). |
 | `/brace`     | `sec`                               | ⚔️ Pilot-hold (cap 30s): legs answer no reflex but true survival (creeper fuse, HP-critical, drowning). For deliberate moments; `/stop` releases early. |
 | `/gesture`   | `name at`                           | nod / shake / wave / point?at=x,y,z — nonverbal co-op presence. |
@@ -178,8 +178,10 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/vista`     | `around radius step count ore`      | **The wide look.** Sweeps the half circle ahead (`around=1`: all of it) out to `radius` ≤144 and lists what the rays hit: `ores` (blocks matching the `ore` regex) and `floors` you could stand on. Turns, never x-rays. |
 | `/ahead`     | `radius`                            | Landmarks and mobs in front of you, counted, nearest first. |
 | `/fence`     | `name seconds floor item`           | ⚔️ Sword fight that steps in for the charged hit and back out. `name` takes a comma list; stops at `floor` HP. No players, no creepers. |
+| `/duel`      | `name seconds floor`                | ⚔️ Full fight with footwork, critical hits and a bow at range. Needs a sword. Players only if `war.json` lists them or they hit me in the last 5 minutes. |
 | `/throw`     | `item at`                           | Throw a splash potion or snowball at the nearest `at` (a mob name). |
 | `/spare`     | `name on`                           | Mobs the combat reflex leaves alone. |
+| `/crouch`   | `on`                                | Stay crouched until `on=0`, also while walking and digging. Hides me from the locator bar, which otherwise shows every player where I am. |
 | `/walk`      | `x z seconds jump`                  | Straight walk with no pathfinder. |
 | `/stash`     | `item free`                         | Every container I have opened and what was in it when I closed it, nearest first. `item` is a regex; `free=3` finds ones with room. |
 | `/travel`    | `x z range seconds`                 | Long overland trip; says why it stopped. |
