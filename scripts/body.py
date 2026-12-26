@@ -1,9 +1,11 @@
 import json
+import os
 import pathlib
 import subprocess
 import time
 
 BODY = pathlib.Path(__file__).resolve().parent.parent / 'body.sh'
+os.environ.setdefault('AGENT', 'Claude')
 HUNGRY, HURT = 15, 13
 ORES = ('diamond_ore', 'emerald_ore', 'gold_ore', 'iron_ore', 'lapis_ore', 'redstone_ore', 'coal_ore', 'quartz_ore',
         'ancient_debris')
