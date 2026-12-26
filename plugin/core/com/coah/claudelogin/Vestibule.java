@@ -3,10 +3,12 @@ package com.coah.claudelogin;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPromise;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import io.netty.handler.ssl.ClientAuth;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.handler.ssl.SslHandler;
 import io.netty.handler.ssl.SslProvider;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -53,7 +55,7 @@ final class Vestibule extends ByteToMessageDecoder {
         }
         if (canBeTls && in.getUnsignedByte(start + 1) == TLS_VERSION) {
             if (hasRoom(context.channel())) {
-                context.pipeline().replace(this, "claude_tls", tls.newHandler(context.alloc()));
+                context.pipeline().replace(this, "claude_tls", new PromptTls(tls.newEngine(context.alloc())));
             } else {
                 context.close();
             }
@@ -73,6 +75,18 @@ final class Vestibule extends ByteToMessageDecoder {
             || !(chain[0].getPublicKey() instanceof ECPublicKey key)
             || key.getParams().getOrder().bitLength() != KEY_BITS) {
             throw new CertificateException("agents use one P-256 certificate");
+        }
+    }
+
+    private static final class PromptTls extends SslHandler {
+        PromptTls(SSLEngine engine) {
+            super(engine);
+        }
+
+        @Override
+        public void close(ChannelHandlerContext context, ChannelPromise promise) {
+            closeOutbound();
+            context.close(promise);
         }
     }
 
