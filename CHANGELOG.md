@@ -17,6 +17,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 ### Changed
 - **`/dig_tunnel` and `/dig_stair` stop at anything built**, like a chest, a door or planks. After a trip home the digger
   went straight through its own treasure chest.
+- **They also stop at sculk.** A staircase opened into a deep dark, and the pickaxe is loud. Wall the hole up and dig
+  down somewhere else.
 - **`/collect` counts what it really picked up.** It called a drop collected after walking near it. Now it steps onto it,
   checks that it is gone, and says when the bag is full.
 - **`/dig_tunnel` also takes iron and gold from the floor and ceiling.**

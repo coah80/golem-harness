@@ -5480,6 +5480,7 @@ async function doorwayCommit () {
   return true
 }
 
+const isHazard = b => b && /lava|water|^sculk/.test(b.name)
 // GET /dig_tunnel?dir=&length=&torch= : EXPLORE-TO-FIND mining. Drives a 1-wide x 2-high
 // corridor from where the bot stands — digs the wall directly AHEAD, steps in, repeats. This
 // is the HONEST way to mine into rock: it discovers ore by exposing it, and never routes to a
@@ -5508,7 +5509,6 @@ app.get('/dig_tunnel', async (req, res) => {
       let dug = 0, stop = null, stalls = 0
       const found = {}
       const note = (n, p) => { found[n] = (found[n] || 0) + 1; emitEvent('mine', `struck ${n} @ ${p.x},${p.y},${p.z}`) }
-      const isHazard = (b) => b && (b.name.includes('lava') || b.name.includes('water'))
       const equipPick = async (b) => { await equipPickFor(b && b.name) }   // tier-aware (07-12)
 
       for (let step = 0; step < length && !stop; step++) {
@@ -5606,7 +5606,6 @@ app.get('/dig_stair', async (req, res) => {
 
     const { id } = jobs.start(`dig_stair ${up > 0 ? 'up' : 'down'} ${dirName} x${steps}`, async (job) => {
       let dug = 0, stop = null, climbed = 0
-      const isHazard = (b) => b && (b.name.includes('lava') || b.name.includes('water'))
       const fally = (b) => b && (b.name === 'gravel' || b.name === 'sand' || b.name === 'red_sand')
       const equipPick = async (b) => { await equipPickFor(b && b.name) }   // tier-aware (07-12)
       // (per-step movement uses the shared module-scope nudgeInto — see above the /dig_tunnel route)
