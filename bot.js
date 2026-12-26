@@ -1802,6 +1802,11 @@ bot.on('health', async () => {
   await new Promise(r => setTimeout(r, 900))
   bot.pathfinder.goto(new goals.GoalBlock(HOME_WATER.x, HOME_WATER.y, HOME_WATER.z)).catch(() => {})
 })
+const RUSH = { reach: 8, health: 9 }
+function canRush (shooter) {
+  const armed = bot.inventory.items().some(i => /_(sword|axe)$/.test(i.name))
+  return armed && bot.health >= RUSH.health && shooter.distanceTo(bot.entity.position) <= RUSH.reach
+}
 const onFire = () => !!((bot.entity.metadata?.[0] ?? 0) & 1)
 const isBurning = () => onFire() || Date.now() - scorchedAt < 1500
 bot.on('health', async () => {
@@ -1821,7 +1826,7 @@ bot.on('health', async () => {
         let action = 'combat reflex engaging'
         const cr = reflexes.find(r => r.name === 'combat')
         if (attrib.ranged) {
-          if (attrib.entity && cr && cr.on) { action = 'RANGED — breaking eye-line'; try { cr.takeCover(bot, attrib.entity.position, attrib.desc) } catch (e) {} }
+          if (attrib.entity && cr && cr.on) { action = canRush(attrib.entity.position) ? 'RANGED but close — rushing the shooter' : 'RANGED — breaking eye-line'; try { cr.takeCover(bot, attrib.entity.position, attrib.desc) } catch (e) {} }
           else if (!attrib.entity) action = 'RANGED, shooter unseen — PILOT: move or seal NOW'
           else action = 'RANGED and combat reflex is OFF — PILOT: move or seal NOW'
         } else if (attrib.entity && attrib.entity.position.distanceTo(bot.entity.position) > 48) {
@@ -2072,6 +2077,7 @@ reflexes.unshift({
   takeCover (bot, threatPos, who) {
     const now = Date.now()
     if (now < this._coverUntil || now < this._fleeUntil) return
+    if (canRush(threatPos)) return
     if (laneBlocks('interrupt')) { laneNarrate('take-cover'); return }
     this._coverUntil = now + 4000
     try {
@@ -4112,14 +4118,14 @@ app.get('/walk', async (req, res) => {
 app.get('/farm', (req, res) => {
   try {
     const seconds = Math.min(1200, Math.max(1, parseFloat(req.query.seconds || '60')))
-    const sword = bestSword()
-    if (!sword) return err(res, new Error('no sword in inventory'))
     const names = (req.query.name || '').split(',')
     const { id } = jobs.start(`farm ${seconds}s`, async (job) => {
       const until = Date.now() + seconds * 1000
       let swings = 0
-      await bot.equip(sword, 'hand')
       while (Date.now() < until && !job.cancelled) {
+        const sword = bestSword()
+        if (sword && bot.heldItem?.name !== sword.name) await bot.equip(sword, 'hand')
+        const recharge = sword ? 13 : 5
         const targets = Object.values(bot.entities)
           .filter(e => (names.includes(e.name) || ['hostile', 'heavy', 'creeper'].includes(mobClass(e))) && bot.entity.position.distanceTo(e.position) < 5)
           .map(e => ({ e, at: visiblePart(e, 3) })).filter(t => t.at)
@@ -4130,7 +4136,7 @@ app.get('/farm', (req, res) => {
           swings++
         }
         job.progress(`swings ${swings}, level ${bot.experience.level}`)
-        await bot.waitForTicks(targets.length ? 13 : 4)
+        await bot.waitForTicks(targets.length ? recharge : 4)
       }
       return { swings, level: bot.experience.level }
     })

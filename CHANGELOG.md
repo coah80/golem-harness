@@ -5,6 +5,16 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-26 — starting over with nothing
+
+The body lost all its gear and began again in a cave mouth with a stone sword. A skeleton two blocks away shot it dead
+twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
+
+### Changed
+- **Close shooters get rushed.** With a sword or axe in the bag, at 9 health or more, a shooter within 8 blocks is
+  fought. Cover is only for shooters further away, or when hurt or unarmed.
+- **`/farm` works with bare hands.** It swings every 5 ticks without a sword, and picks up a sword as soon as one drops.
+
 ## 2026-12-26 — somebody wants a fight
 
 Another player kept attacking the body, and `/strike` lost every time: it stood still and swung on a timer.
