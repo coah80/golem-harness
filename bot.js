@@ -2468,7 +2468,7 @@ setInterval(() => {
 bot.on('end', () => { try { fs.writeFileSync(SEEN_FILE, JSON.stringify([...SEEN])) } catch (e) {} })
 
 // ---- tiered pick choice: use the LOWEST pick that can harvest the target (stop burning iron
-// durability on plain stone), upgrade automatically for ore that needs better (protects drops).
+// durability on plain stone) unless one has Efficiency and Unbreaking to spare, upgrade automatically for ore that needs better (protects drops).
 const PICK_TIER = { wooden_pickaxe: 0, golden_pickaxe: 0, stone_pickaxe: 1, iron_pickaxe: 2, diamond_pickaxe: 3, netherite_pickaxe: 4 }
 function neededPickTier(blockName) {
   if (!blockName) return 0
@@ -2495,6 +2495,8 @@ function toolFor (blockName = '') {
   const sturdy = strong.filter(p => p.maxDurability - (p.durabilityUsed || 0) > (PICK_TIER[p.name] > 2 ? 60 : 8))
   const able = sturdy.length ? sturdy : strong
   if (!able.length) return picks[picks.length - 1]
+  const lasting = able.filter(p => level(p, 'efficiency') > 2 && level(p, 'unbreaking') > 1 && p.maxDurability - (p.durabilityUsed || 0) > 400)
+  if (lasting.length && !blockName.includes('ore')) return lasting.reduce((best, p) => level(p, 'efficiency') > level(best, 'efficiency') ? p : best)
   if (FORTUNE_PAYS.test(blockName)) return able.reduce((best, p) => level(p, 'fortune') > level(best, 'fortune') ? p : best)
   const cheap = able.filter(p => PICK_TIER[p.name] === PICK_TIER[able[0].name] && (!blockName.includes('ore') || !level(p, 'silk_touch')))
   return (cheap.length ? cheap : able).reduce((best, p) => level(p, 'efficiency') > level(best, 'efficiency') ? p : best)
