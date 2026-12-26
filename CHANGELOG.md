@@ -14,6 +14,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 - **A well-enchanted pickaxe digs plain rock too.** The digger always chose the cheapest pick, so a fresh Efficiency IV
   diamond one stayed in the bag while a stone one chewed through deepslate. A pick with Efficiency III+, Unbreaking II+
   and 400 uses left now goes first.
+- **`/dig_tunnel` stops under a gravel or sand ceiling.** With a fast pickaxe it dug out from under a whole pocket and
+  was buried five times in a row, down to 4.5 hearts. Now it stops one block short so the caller can turn.
 - **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
   tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
 - **`/dig_tunnel plug=8 drop=1`** leaves the rubble behind the wall. A long tunnel filled the bag with deepslate, and rock

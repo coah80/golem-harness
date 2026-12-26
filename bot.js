@@ -5545,6 +5545,8 @@ app.get('/dig_tunnel', async (req, res) => {
         for (const p of seal ? [] : [ahead.offset(dx, 0, dz), aheadHead.offset(dx, 0, dz), aheadFloor, aheadHead.offset(0, 1, 0)]) {
           const hb = bot.blockAt(p); if (isHazard(hb)) { stop = `${hb.name} ahead — stopping short of it`; break }
         }
+        const roof = bot.blockAt(aheadHead.offset(0, 1, 0))
+        if (!stop && roof && LOOSE.test(roof.name)) stop = `${roof.name} overhead, it would bury me`
         if (seal) stop = await sealLeaks([aheadFloor, aheadHead, ahead])
         if (seal && bot.health < BAIL_HEALTH + 4) stop = 'hurt while sealing'
         if (stop) break
