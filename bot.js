@@ -5141,9 +5141,15 @@ app.get('/use', async (req, res) => {
     const feedsPlant = req.query.item === 'bone_meal' && !/^(cave_|void_)?air$/.test(b.name)
     const rawUse = !feedsPlant && (b.name.includes('water') || b.name.includes('lava') || blockTransparent(b) || /_bucket$/.test(req.query.item || '') || req.query.raw === '1')
     if (rawUse) {
+      const filled = () => bot.inventory.items().filter(i => /_bucket$/.test(i.name)).reduce((sum, i) => sum + i.count, 0)
+      const before = filled()
       bot.activateItem()
       await new Promise(r => setTimeout(r, 300))
       try { bot.deactivateItem() } catch (e) {}
+      if (req.query.item === 'bucket') {
+        for (let tick = 0; tick < 10 && filled() <= before; tick++) await bot.waitForTicks(1)
+        if (filled() <= before) return err(res, new Error(`the bucket is not full: ${b.name} there may be flowing, not a source, or the bag has no free slot`))
+      }
     } else {
       const shaping = !/_shelf$/.test(b.name) && /_(hoe|shovel|axe)$/.test(bot.heldItem ? bot.heldItem.name : '')
       if (shaping) {

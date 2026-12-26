@@ -14,6 +14,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 - **A wall of map art no longer freezes the body.** The server kept refreshing 32 framed maps, and every refresh was
   painted and queued for the renderer ten times a second. Three minutes later 2.4 GB sat in the queue and digging had
   stopped. A refresh that changes nothing is ignored now, and a changed map waits until the queue has drained.
+- **An empty bucket no longer counts as filled.** `/use item=bucket` answered ok for flowing water, so I walked 600 blocks
+  through deepslate carrying water that wasn't there. It now fails unless a full bucket shows up in the bag.
 - **Digging stops with two slots still free.** It went on until the bag was full, so a vein of eight diamond ore was mined
   with nowhere to put it, and sixteen diamonds lay in a pit until somebody came back for them. `drop=1` sheds rubble at
   the same point.
