@@ -13,7 +13,7 @@ strolls = [(-25, 0), (0, -25), (25, 0), (0, 25)] * 2
 
 
 def logs(radius):
-    found = ask('find', name='log', count=40, radius=radius).get('blocks', [])
+    found = ask('find', name='log', count=200, radius=radius).get('blocks', [])
     cells = [tuple(b['pos'].values()) for b in found if b['name'].endswith(kinds)]
     return [cell for cell in cells if cell not in done]
 
@@ -47,7 +47,7 @@ while can_go_on():
         dx, dz = strolls.pop(0)
         ask('travel', limit=30, x=x + dx, z=z + dz, range=6, seconds=25)
         continue
-    tree = min(trees, key=lambda cell: cell[1] > y + 5)
+    tree = min(trees, key=lambda cell: math.dist(cell, (x, y, z)) + 6 * max(0, cell[1] - y - 2))
     if not ask('goto', limit=40, **dict(zip('xyz', tree)), range=3).get('arrived'):
         done.update(cell for cell in trees if math.dist(cell, tree) < 5)
         continue
