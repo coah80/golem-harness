@@ -16,6 +16,9 @@ twice, because one reflex charged the shooter while another kept running for cov
   and 400 uses left now goes first.
 - **`/dig_tunnel` stops under a gravel or sand ceiling.** With a fast pickaxe it dug out from under a whole pocket and
   was buried five times in a row, down to 4.5 hearts. Now it stops one block short so the caller can turn.
+- **`/dig_tunnel fast=1` keeps walking.** Every step used to stop, dig, nudge and settle, about one block a second even
+  when the rock broke in a tick. It now holds forward and digs up to three cells ahead, about five blocks a second, and
+  falls back to the careful step for hazards, loose ceilings, gaps, other people's blocks and ore worth stopping for.
 - **`/dig_tunnel plug=8`** walls the corridor off behind the body. A skeleton had spawned in the dark part of its own
   tunnel. Mobs only spawn 24 blocks away or more, so a short sealed stretch stays empty without torches.
 - **`/dig_tunnel plug=8 drop=1`** leaves the rubble behind the wall. A long tunnel filled the bag with deepslate, and rock

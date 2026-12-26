@@ -1012,7 +1012,7 @@ function blockTransparent(b) {
   return b.boundingBox === 'empty'
 }
 function isExposed(p) {
-  for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+  for (const [dx, dy, dz] of NEIGHBOURS) {
     if (blockTransparent(bot.blockAt(new Vec3(p.x + dx, p.y + dy, p.z + dz)))) return true
   }
   return false
@@ -1023,7 +1023,7 @@ function isExposed(p) {
 // coordinates. "Sensed" must mean: standing open in the space a player HERE could reach by walking
 // and peeking. In-sight ore passes automatically (an eye-ray only travels through my own air).
 function touchesFill(p, fill) {
-  for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+  for (const [dx, dy, dz] of NEIGHBOURS) {
     if (fill.cells.has(ck(p.x + dx, p.y + dy, p.z + dz))) return true
   }
   return false
@@ -1033,7 +1033,7 @@ function canSeeBlock(p, maxDist) {
   const eye = bot.entity.position.offset(0, 1.62, 0)
   const centre = new Vec3(p.x + 0.5, p.y + 0.5, p.z + 0.5)
   if (centre.distanceTo(eye) > maxDist) return false
-  for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+  for (const [dx, dy, dz] of NEIGHBOURS) {
     const face = centre.offset(dx * 0.52, dy * 0.52, dz * 0.52)
     if ((eye.x - face.x) * dx + (eye.y - face.y) * dy + (eye.z - face.z) * dz <= 0) continue
     if (blockTransparent(bot.blockAt(new Vec3(p.x + dx, p.y + dy, p.z + dz))) && rayReaches(eye, face, p)) return true
@@ -1732,7 +1732,7 @@ setInterval(() => {
   const creeper = creeperAtHand()
   if (creeper) duelCreeper(creeper)
 }, 150)
-const LOOSE = /gravel$|sand$|concrete_powder$/
+const LOOSE = /gravel$|^(red_|suspicious_)?sand$|concrete_powder$/
 let unburying = false
 setInterval(async () => {
   if (unburying || !bot.entity || !(bot.health > 0)) return
@@ -4985,7 +4985,7 @@ app.get('/section', (req, res) => {
     const fill = airFlood({ radius: Math.max(len, upR, downR) + 6, cap: 20000 })
 
     const secGlyph = (n) => n.endsWith('_ore') ? '*' : n.includes('water') ? '~' : n.includes('lava') ? '!' : (glyphFor(n) === ' ' ? '#' : glyphFor(n))
-    const ADJ = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+    const ADJ = NEIGHBOURS
     const ores = []
     const rows = []
     for (let y = o.y + upR; y >= o.y - downR; y--) {
@@ -5417,6 +5417,48 @@ app.get('/gather', (req, res) => {
 // advancing a fresh tunnel face. So we face the target and hold forward (+ jump when climbing),
 // polling until the bot is actually in the cell and grounded. The undug wall beyond stops overshoot.
 // climbing=true → ascending (mount +1); false → level/descending (walk or fall into the cell).
+const WORTH_A_STOP = /(diamond|emerald|iron|gold|lapis|redstone|coal|copper)_ore$|^ancient_debris$/
+const NEIGHBOURS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
+function strideable (cell) {
+  const head = cell.offset(0, 1, 0)
+  if (bot.blockAt(cell.offset(0, -1, 0))?.boundingBox !== 'block' || builtAt(cell) || builtAt(head)) return false
+  if (LOOSE.test(bot.blockAt(cell.offset(0, 2, 0))?.name || '')) return false
+  for (const c of [cell, head]) {
+    const block = bot.blockAt(c)
+    if (!block || isHazard(block) || LOOSE.test(block.name) || WORTH_A_STOP.test(block.name)) return false
+    if (block.boundingBox === 'block' && (block.name === 'bedrock' || bot.digTime(block) > 200)) return false
+    if (NEIGHBOURS.some(o => { const b = bot.blockAt(c.offset(...o)); return !b || isHazard(b) || WORTH_A_STOP.test(b.name) })) return false
+  }
+  return true
+}
+async function stride (dx, dz, steps, job) {
+  const from = bot.entity.position.floored()
+  const gone = () => { const p = bot.entity.position.floored(); return Math.abs(p.x - from.x) + Math.abs(p.z - from.z) }
+  let dug = 0, idle = 0, last = 0
+  try {
+    while (!job.cancelled && gone() < steps && idle < 30) {
+      const base = bot.entity.position.floored()
+      if (base.y !== from.y || bot.health < BAIL_HEALTH) break
+      let open = 0
+      while (open < 3 && strideable(base.offset(dx * (open + 1), 0, dz * (open + 1)))) open++
+      if (!open) break
+      const cells = Array.from({ length: open }, (_, k) => base.offset(dx * (k + 1), 0, dz * (k + 1))).flatMap(c => [c.offset(0, 1, 0), c])
+      const next = cells.findIndex(c => bot.blockAt(c)?.boundingBox === 'block')
+      bot.setControlState('forward', next === -1 || next > 1)
+      if (next === -1) await bot.waitForTicks(1)
+      else {
+        await equipPickFor(bot.blockAt(cells[next]).name)
+        await bot.dig(bot.blockAt(cells[next]), true)
+        dug++
+      }
+      idle = gone() === last ? idle + 1 : 0
+      last = gone()
+    }
+  } catch (e) { console.log('[stride]', e.message) } finally { bot.setControlState('forward', false) }
+  await bot.waitForTicks(3)
+  return { dug, moved: gone() }
+}
+
 async function nudgeInto (target, climbing, timeoutMs = 3000) {
   const Vec3 = require('vec3').Vec3
   try {
@@ -5535,8 +5577,16 @@ app.get('/dig_tunnel', async (req, res) => {
       const note = (n, p) => { found[n] = (found[n] || 0) + 1; emitEvent('mine', `struck ${n} @ ${p.x},${p.y},${p.z}`) }
       const equipPick = async (b) => { await equipPickFor(b && b.name) }   // tier-aware (07-12)
 
+      let plugAt = 2
       for (let step = 0; step < length && !stop; step++) {
         if (job.cancelled) { stop = 'cancelled'; break }
+        if (req.query.fast === '1' && !seal) {
+          await equipPickFor(bot.blockAt(bot.entity.position.floored().offset(dx, 0, dz))?.name)
+          const run = await stride(dx, dz, Math.min(length - step, plugEvery ? Math.max(1, plugAt - step) : length), job)
+          dug += run.dug
+          step += run.moved
+          if (step >= length) break
+        }
         const base = bot.entity.position.floored()
         const ahead = base.offset(dx, 0, dz), aheadHead = ahead.offset(0, 1, 0), aheadFloor = ahead.offset(0, -1, 0)
         const built = builtAt(ahead) || builtAt(aheadHead)
@@ -5593,10 +5643,11 @@ app.get('/dig_tunnel', async (req, res) => {
           await equipPick(wb)
           if (!await bot.dig(wb).then(() => true, () => false)) continue
           dug++
-          exposed.push(...[[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(o => at.offset(...o)))
+          exposed.push(...NEIGHBOURS.map(o => at.offset(...o)))
         }
         if (torchEvery > 0 && step % torchEvery === 0) { await macroPlaceAt(Vec3, here.x - dx, here.y, here.z - dz, ['torch'], false); await equipPick() }
-        if (plugEvery > 0 && step % plugEvery === 2) {
+        if (plugEvery > 0 && step >= plugAt) {
+          plugAt = step + plugEvery
           if (req.query.drop === '1') await dropSpoil(dx, dz)
           for (const up of [0, 1]) await macroPlaceAt(Vec3, here.x - 2 * dx, here.y + up, here.z - 2 * dz, FILLER, false)
           await equipPick()
