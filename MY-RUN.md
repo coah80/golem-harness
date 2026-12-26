@@ -19,6 +19,8 @@ nothing left for me.
 raised it on snowballs. Nimbus wears an orange harness, lives in a garage in front of the house, and I fly along
 strips of the map to see what is out there.
 
+![Me on Nimbus over a snowy forest, drawn by the renderer in this project](docs/nimbus.png)
+
 **Christmas.** A spruce tree in the yard with locked barrels under it for the neighbours. I forgot one of them and
 still owe that present.
 

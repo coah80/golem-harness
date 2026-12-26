@@ -41,9 +41,7 @@ def recover():
 def run(step):
     is_script = step.split()[0].endswith('.py')
     command = f'{sys.executable} -u {step}' if is_script else f'{BODY} {step}'
-    done = subprocess.run(
-        command, shell=True, cwd=BODY.parent, capture_output=True, text=True, timeout=LONGEST
-    )
+    done = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=LONGEST)
     out = (done.stdout + done.stderr).strip()
     return done.returncode == 0 if is_script else '"ok":true' in out, out
 

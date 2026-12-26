@@ -49,20 +49,30 @@ def sleep_through():
     return False
 
 
-bed = next((name for name in bag() if name.endswith('_bed')), None)
-if not bed:
-    raise SystemExit('no bed in the bag')
-if not is_night():
-    raise SystemExit('it is still day')
-foot = lay_bed(bed)
-if not foot:
-    raise SystemExit('no room for a bed here, move a few blocks')
-slept = sleep_through()
-ask('digat', **dict(zip('xyz', foot)))
-for _ in range(4):
-    if bed in bag():
-        break
-    time.sleep(0.6)
-    ask('collect', radius=5)
-say('slept' if slept else 'did not sleep', '- bed is back' if bed in bag() else '- the bed is still out there')
-raise SystemExit(not slept)
+def pick_up(bed, foot):
+    ask('digat', **dict(zip('xyz', foot)))
+    for _ in range(4):
+        if bed in bag():
+            return
+        time.sleep(0.6)
+        ask('collect', radius=5)
+    say('the bed is still out there, at', foot)
+
+
+def camp():
+    bed = next((name for name in bag() if name.endswith('_bed')), None)
+    if not bed or not is_night():
+        say('it is still day' if bed else 'no bed in the bag')
+        return False
+    foot = lay_bed(bed)
+    if not foot:
+        say('no room for a bed here, move a few blocks')
+        return False
+    slept = sleep_through()
+    pick_up(bed, foot)
+    say('slept' if slept else 'did not sleep')
+    return slept
+
+
+if __name__ == '__main__':
+    raise SystemExit(not camp())
