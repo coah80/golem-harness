@@ -1991,6 +1991,7 @@ bot.once('spawn', () => {
         const wasRanged = (AGGRO_CONFIRMED.get(cause.id) || {}).ranged || false
         lastAttrib = { t: Date.now(), desc: `${who} ${dir} ~${dist}${ranged ? ' (projectile)' : ''}`, entity: cause, ranged: ranged || wasRanged }
         AGGRO_CONFIRMED.set(cause.id, { name: who, t: Date.now(), ranged: ranged || wasRanged })
+        if (cause.username) attackedMeAt.set(cause.username, Date.now())
         console.log(`[combat] attributed: hit by ${who} ${dir} ~${dist}${ranged ? ' (projectile)' : ''}`)
       } catch (e) {}
     })
@@ -2921,6 +2922,9 @@ app.get('/useon', async (req, res) => {
 // Doctrine baked in, not left to pilot memory: NEVER strikes players (consent=1 reserved for the
 // friendly-fire validation ritual, still refused until damage attribution exists to verify with);
 // NEVER melees creepers (detect→flee is law — refuse loudly so the pilot never learns the habit).
+const SELF_DEFENCE_MS = 300000
+const attackedMeAt = new Map()
+const startedIt = username => Date.now() - (attackedMeAt.get(username) || 0) < SELF_DEFENCE_MS
 app.get('/strike', async (req, res) => {
   try {
     if (!ready) return err(res, new Error('not ready'))
@@ -2931,11 +2935,11 @@ app.get('/strike', async (req, res) => {
     if (!it) return err(res, new Error(`no ${iname} in inventory — refusing to punch with bare hands/wrong tool`))
     const here = bot.entity.position
     const target = Object.values(bot.entities)
-      .filter(en => en !== bot.entity && en.position && (en.name === ename || en.displayName === ename) && en.position.distanceTo(here) <= 16)
+      .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(here) <= 16)
       .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))[0]
     if (!target) return err(res, new Error(`no ${ename} within 16`))
-    if (target.type === 'player' || (bot.players && Object.values(bot.players).some(p => p.entity === target))) {
-      return err(res, new Error('refusing: never strike players (friendly-fire tests wait for damage attribution)'))
+    if ((target.type === 'player' || (bot.players && Object.values(bot.players).some(p => p.entity === target))) && !startedIt(target.username)) {
+      return err(res, new Error('refusing: only a player who hit me in the last 5 minutes gets hit back'))
     }
     if (/creeper/.test(String(target.name))) {
       return err(res, new Error('refusing: never melee a creeper — flee is the law'))
@@ -2948,7 +2952,7 @@ app.get('/strike', async (req, res) => {
     for (let i = 0; i < max && !dead; i++) {
       const p0 = bot.entity.position
       const tgt = i === 0 ? target : Object.values(bot.entities)
-        .filter(en => en !== bot.entity && en.position && (en.name === ename || en.displayName === ename) && en.position.distanceTo(p0) <= 16)
+        .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(p0) <= 16)
         .sort((a, b) => a.position.distanceTo(p0) - b.position.distanceTo(p0))[0]
       if (!tgt) break
       if (tgt.position.distanceTo(p0) > 3) {

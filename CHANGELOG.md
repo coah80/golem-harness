@@ -22,6 +22,8 @@ A friend found a deep dark and asked the body along. It could not stay crouched 
 - **`/lay` clears soft ground at the speed the tool allows.** The body turned its head slowly to every block even when
   the shovel breaks it in one tick, so an Efficiency 4 shovel dug two blocks a second. It now looks straight at blocks
   that break at once, and prefers the next one that suits the tool in hand. Slower blocks are unchanged.
+- **`/strike` can hit back.** It refused every player, so the body stood still while one beat it from 20 to 9 HP. It now
+  accepts the username of a player who hit it in the last 5 minutes, and still refuses everyone else.
 
 ## 2026-12-26 — the open gate
 
