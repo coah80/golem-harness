@@ -1769,6 +1769,7 @@ let scorchedAt = 0
 let priorHealth = 20
 const BAIL_HEALTH = 9
 let burstLimit = 14
+const MOB_BURST_LIMIT = 10
 const HOME_WATER = process.env.HOME_WATER ? new (require('vec3').Vec3)(...spot(process.env.HOME_WATER)) : null
 bot.on('health', async () => {
   const lost = priorHealth - bot.health
@@ -1779,7 +1780,8 @@ bot.on('health', async () => {
   if (lost > 0) wounds.push({ lost, t: Date.now() })
   while (wounds.length && Date.now() - wounds[0].t > 4000) wounds.shift()
   const burst = wounds.reduce((sum, w) => sum + w.lost, 0)
-  const limit = burst >= 6 ? burstLimit : BAIL_HEALTH
+  const byPlayer = struck && lastAttrib.entity?.type === 'player'
+  const limit = burst >= 6 ? (byPlayer ? burstLimit : MOB_BURST_LIMIT) : BAIL_HEALTH
   if (!wounds.length || bot.health <= 0 || bot.health > limit || Date.now() - bailedAt < 8000) return
   if (!reflexes.find(r => r.name === 'bail').on) return
   const home = HOME_WATER && bot.game.dimension === 'overworld' && bot.entity.position.distanceTo(HOME_WATER) < 14
