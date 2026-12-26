@@ -23,7 +23,7 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
   const biomes = biomeTable(bot)
   const maps = openMaps(bot._client)
   keysOf(bot)
-  let [lens, timers, resting, names] = [null, [], null, null]
+  let [lens, timers, resting, names, waiting] = [null, [], null, null, 0]
   const tell = (head, body) => lens?.tell(head, body)
   const terrain = openTerrain(bot, tell, () => names)
   const things = openThings(bot, tell, { maps, skins, names: () => names })
@@ -84,7 +84,6 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
 
   const wake = () => {
     clearTimeout(resting)
-    resting = setTimeout(close, LINGER)
     if (lens) return PATIENCE
     lens = new Lens(renderer, {
       onTrouble: text => log(`[camera] ${text}`),
@@ -134,7 +133,13 @@ module.exports = function openCamera (bot, { renderer, looks, skins, range = 8, 
       guarded(lookAround)()
       if (facts) tell({ do: 'hud', ...facts })
       if (outside) about.outside = placeOutside(bot, outside)
-      return lens.frame({ ...about, hud: Boolean(facts), ...(still ? { sharp: true, patience } : { smooth: true }) })
+      waiting++
+      try {
+        const care = still ? { sharp: true, patience } : { smooth: true }
+        return await lens.frame({ ...about, hud: Boolean(facts), ...care })
+      } finally {
+        if (!--waiting) resting = setTimeout(close, LINGER)
+      }
     },
     refresh: () => {
       if (lens) show()

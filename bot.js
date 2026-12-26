@@ -1432,17 +1432,19 @@ const leaveOpen = pos => {
   if (i >= 0) PENDING_DOORS.splice(i, 1)
 }
 const isManneredDoor = (b) => b && /(_door|_fence_gate)$/.test(b.name) && b.name !== 'iron_door'
+const standsOpen = pos => Boolean(bot.blockAt(pos)?.getProperties?.()?.open)
 bot.once('spawn', () => {
   try {
     const origActivate = bot.activateBlock.bind(bot)
     bot.activateBlock = async (block, ...a) => {
       const watch = isManneredDoor(block)
+      const before = watch && standsOpen(block.position)
       const r = await origActivate(block, ...a)
       if (watch) {
         try {
-          await bot.waitForTicks(2)
-          const fresh = bot.blockAt(block.position)
-          const open = fresh && fresh.getProperties && (fresh.getProperties() || {}).open
+          const patience = Date.now() + 1500
+          while (standsOpen(block.position) === before && Date.now() < patience) await new Promise(next => setTimeout(next, 50))
+          const open = standsOpen(block.position)
           const key = block.position.toString()
           const idx = PENDING_DOORS.findIndex(d => d.key === key)
           if (open && idx >= 0) PENDING_DOORS.splice(idx, 1)

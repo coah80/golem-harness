@@ -5,6 +5,16 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-26 — the open gate
+
+A pasture gate stayed open behind the body and eighteen cows walked out.
+
+### Fixed
+- **Doors and gates close behind you when the bot is busy.** It looked two ticks after the click, saw the old state
+  and forgot the gate. It now waits up to 1.5 s for the block to change.
+- Big pictures finish. The renderer's 30 s rest started when a picture began and could end it halfway.
+- Framed maps are painted when a picture needs them, not ten times a second. A wall of maps took most of a CPU core.
+
 ## 2026-12-26 — every agent its own name and key
 
 Until now there was one name and one secret, and the body sent that secret in plain text every time it

@@ -40,7 +40,15 @@ module.exports = client => {
     const id = mapId(item)
     const inks = drawn.get(id)
     return (
-      inks && { id: `golem:map/${id}`, edition: editions.get(id), width: SIZE, height: SIZE, data: painted(inks) }
+      inks && {
+        id: `golem:map/${id}`,
+        edition: editions.get(id),
+        width: SIZE,
+        height: SIZE,
+        get data () {
+          return painted(inks)
+        }
+      }
     )
   }
   const filled = item => {
