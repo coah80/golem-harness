@@ -1782,7 +1782,7 @@ bot.on('health', async () => {
   while (wounds.length && Date.now() - wounds[0].t > 4000) wounds.shift()
   const burst = wounds.reduce((sum, w) => sum + w.lost, 0)
   const byPlayer = struck && lastAttrib.entity?.type === 'player'
-  const limit = burst >= 6 ? (byPlayer ? burstLimit : MOB_BURST_LIMIT) : BAIL_HEALTH
+  const limit = bot.entity.isInLava ? 20 : burst >= 6 ? (byPlayer ? burstLimit : MOB_BURST_LIMIT) : BAIL_HEALTH
   if (!wounds.length || bot.health <= 0 || bot.health > limit || Date.now() - bailedAt < 8000) return
   if (!reflexes.find(r => r.name === 'bail').on) return
   const home = HOME_WATER && bot.game.dimension === 'overworld' && bot.entity.position.distanceTo(HOME_WATER) < 14
@@ -4116,6 +4116,18 @@ app.get('/unequip', async (req, res) => {
   } catch (e) { err(res, e) }
 })
 
+function dropAhead () {
+  const Vec3 = require('vec3').Vec3
+  const { x, y, z } = bot.entity.position
+  const ahead = new Vec3(x - Math.sin(bot.entity.yaw) * 0.8, y, z - Math.cos(bot.entity.yaw) * 0.8)
+  for (let down = 0; down <= 4; down++) {
+    const block = bot.blockAt(ahead.offset(0, -down, 0))
+    if (!block || block.name === 'lava') return 'lava'
+    if (block.name === 'water' || block.boundingBox === 'block') return null
+  }
+  return 'a drop'
+}
+
 app.get('/walk', async (req, res) => {
   try {
     const Vec3 = require('vec3').Vec3
@@ -4125,10 +4137,15 @@ app.get('/walk', async (req, res) => {
     await bot.lookAt(new Vec3(parseFloat(req.query.x), eye.y, parseFloat(req.query.z)), true)
     bot.setControlState('forward', true)
     bot.setControlState('jump', bot.entity.isInWater || req.query.jump === '1')
-    await new Promise(r => setTimeout(r, seconds * 1000))
+    const until = Date.now() + seconds * 1000
+    let stoppedAt = null
+    while (Date.now() < until && !stoppedAt) {
+      if (bot.entity.onGround && req.query.jump !== '1') stoppedAt = dropAhead()
+      if (!stoppedAt) await bot.waitForTicks(1)
+    }
     bot.setControlState('forward', false)
     bot.setControlState('jump', false)
-    ok(res, { pos: round(bot.entity.position) })
+    ok(res, { pos: round(bot.entity.position), ...(stoppedAt && { stoppedAt }) })
   } catch (e) { err(res, e) }
 })
 

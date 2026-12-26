@@ -53,6 +53,11 @@ twice, because one reflex charged the shooter while another kept running for cov
   over, twice. It reached the chest with a third of a heart.
 - **`/farm` works with bare hands.** It swings every 5 ticks without a sword, and picks up a sword as soon as one drops.
 
+`/walk` went straight off a ledge into lava, and the body stood there burning until 9 HP. It got out with 1.5. `/walk` now
+stops at a drop of more than four blocks or at lava and says so in `stoppedAt` (`jump=1` still goes over), and `bail`
+leaves on the first lava damage at any health. `HOME_WATER` pays off here: a one-block pool under the home spot puts the
+fire out on arrival.
+
 ## 2026-12-26 — somebody wants a fight
 
 Another player kept attacking the body, and `/strike` lost every time: it stood still and swung on a timer.
