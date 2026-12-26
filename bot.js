@@ -2497,7 +2497,7 @@ function toolFor (blockName = '') {
   const able = sturdy.length ? sturdy : strong
   if (!able.length) return picks[picks.length - 1]
   const lasting = able.filter(p => level(p, 'efficiency') > 2 && level(p, 'unbreaking') > 1 && p.maxDurability - (p.durabilityUsed || 0) > 400)
-  if (lasting.length && !blockName.includes('ore')) return lasting.reduce((best, p) => level(p, 'efficiency') > level(best, 'efficiency') ? p : best)
+  if (lasting.length && !blockName.includes('ore')) return lasting.sort((a, b) => level(a, 'fortune') - level(b, 'fortune') || level(b, 'efficiency') - level(a, 'efficiency'))[0]
   if (FORTUNE_PAYS.test(blockName)) return able.reduce((best, p) => level(p, 'fortune') > level(best, 'fortune') ? p : best)
   const cheap = able.filter(p => PICK_TIER[p.name] === PICK_TIER[able[0].name] && (!blockName.includes('ore') || !level(p, 'silk_touch')))
   return (cheap.length ? cheap : able).reduce((best, p) => level(p, 'efficiency') > level(best, 'efficiency') ? p : best)
