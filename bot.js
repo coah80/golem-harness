@@ -1903,7 +1903,7 @@ const openSky = () => {
   }
   return true
 }
-const FILLER = ['cobbled_deepslate', 'cobblestone', 'netherrack', 'blackstone', 'dirt', 'andesite', 'granite', 'diorite', 'tuff', 'deepslate', 'basalt', 'smooth_basalt', 'soul_soil', 'end_stone']
+const FILLER = ['cobbled_deepslate', 'cobblestone', 'netherrack', 'blackstone', 'dirt', 'andesite', 'granite', 'diorite', 'tuff', 'deepslate', 'basalt', 'smooth_basalt', 'soul_soil', 'nether_wart_block', 'warped_wart_block', 'crimson_planks', 'warped_planks', 'end_stone']
 // HEAVY MELEE (07-16, death #2 at the mansion: a vindicator hit 8.6 THROUGH full iron — 20→11→2.4
 // in two swings, and the flee fired at the old HP<8 tripwire, which against that math is already
 // posthumous). The reflex NEVER stands and trades with these — it kites like a creeper. Killing
