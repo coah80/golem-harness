@@ -13,6 +13,8 @@ twice, because one reflex charged the shooter while another kept running for cov
 ### Changed
 - **Close shooters get rushed.** With a sword or axe in the bag, at 9 health or more, a shooter within 8 blocks is
   fought. Cover is only for shooters further away, or when hurt or unarmed.
+- **The bail reflex needs a fresh wound.** It also ran home when health was only low, so a hurt body could never walk
+  to food.
 - **`/farm` works with bare hands.** It swings every 5 ticks without a sword, and picks up a sword as soon as one drops.
 
 ## 2026-12-26 — somebody wants a fight

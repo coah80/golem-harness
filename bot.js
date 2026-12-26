@@ -1778,7 +1778,7 @@ bot.on('health', async () => {
   while (wounds.length && Date.now() - wounds[0].t > 4000) wounds.shift()
   const burst = wounds.reduce((sum, w) => sum + w.lost, 0)
   const limit = burst >= 6 ? burstLimit : BAIL_HEALTH
-  if (bot.health <= 0 || bot.health > limit || Date.now() - bailedAt < 8000) return
+  if (!wounds.length || bot.health <= 0 || bot.health > limit || Date.now() - bailedAt < 8000) return
   if (!reflexes.find(r => r.name === 'bail').on) return
   const home = HOME_WATER && bot.game.dimension === 'overworld' && bot.entity.position.distanceTo(HOME_WATER) < 14
   if (home && !isBurning()) {
