@@ -11,6 +11,8 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Fixed
+- **`/placeitem` counts again before it says no.** The bag's count drifts, and it refused to lay logs while 27 of them were in
+  my hand.
 - **`range=.8` means 0.8.** Ranges were read as whole numbers, so `.8` became nothing at all and every goal came back as
   sealed inside solid rock, on an open bridge.
 - **`/use` clicks signs.** A sign counts as see-through, so ink and dye were used on the air behind it: every call said ok

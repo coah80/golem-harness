@@ -137,7 +137,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/craft`     | `item count`                        | Craft (walks to a table within 16, or places+reclaims one). Knows every recipe of the server's version, mods included. |
 | `/place`     | `name`                              | Place a block on an open spot beside you. |
 | `/lay`       | `plan stay=1`                       | **Job.** Build from `plans/<plan>.json`, a list of `[x, y, z, block, {face, half, against, keep}]`. Digs what is in the way, `air` clears a cell, `keep` fills the cell only if it is empty. `stay=1` lays only what is in reach from where you stand. Ends with what is missing or out of reach; run it again after fixing that. |
-| `/placeitem` | `name x y z face`                   | Place at an exact coordinate; `face=N\|S\|E\|W` sets stair ascend direction. |
+| `/placeitem` | `name x y z face against`           | Place at an exact coordinate; `face=N\|S\|E\|W` sets stair ascend direction. `against=N\|S\|E\|W\|U\|D` picks the neighbour to click, which is what turns a log on its side. |
 | `/sign`      | `x y z text face item`              | Place a sign AND write it (one editable moment). `text` URL-encoded, `\|` splits lines (≤4, ~15 chars); `face` aims a standing sign; sideways-only reference = wall sign. |
 | `/digat`     | `x y z`                             | Dig one specific block (auto-upgrades pick tier so drops aren't destroyed). |
 | `/equip`     | `name dest from`                    | Equip an item (`dest`: hand, off-hand, head, torso, legs, feet). `from=<inventory slot>` picks between two of the same name. |

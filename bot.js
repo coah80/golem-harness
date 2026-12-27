@@ -4288,7 +4288,9 @@ async function hang (name, cell, ref, faceVec) {
   if (up() <= before) throw new Error(`the ${name} did not go up, it needs more bare wall or something already hangs there`)
 }
 async function layBlock ({ name, x, y, z, against, face, half, stay }) {
-  const it = bot.inventory.items().find(i => i.name === name)
+  const held = () => bot.inventory.items().find(i => i.name === name)
+  if (!held()) await recount()
+  const it = held()
   if (!it) throw new Error(`no ${name} in inventory`)
   const cell = new Vec3(x, y, z)
   const tb = bot.blockAt(cell)
