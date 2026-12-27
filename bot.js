@@ -2685,6 +2685,8 @@ app.get('/state', (req, res) => {
 })
 
 const { simplify } = require('prismarine-nbt')
+const carried = (name, title) => [bot.heldItem, ...bot.inventory.items()]
+  .find(i => i?.name === name && (!title || titled(i.components || []).title === title))
 const titled = (components) => {
   const given = ['custom_name', 'item_name'].map(type => components.find(c => c.type === type)).find(Boolean)
   const text = given && (typeof given.data === 'string' ? given.data : simplify(given.data))
@@ -2909,7 +2911,7 @@ app.get('/pathdebug', (req, res) => {
   } catch (e) { err(res, e) }
 })
 
-// /useon?name=<entity>&item=<item> — right-click a creature with a held item: shears on
+// /useon?name=<entity>&item=<item>&title=<custom name> — right-click a creature with a held item: shears on
 // sheep, bucket on cow, saddle on horse. The husbandry verb (07-14, built pen-side with the
 // first flock waiting). Walks into reach if needed; nearest matching entity within 16.
 app.get('/useon', async (req, res) => {
@@ -2917,7 +2919,7 @@ app.get('/useon', async (req, res) => {
     if (!ready) return err(res, new Error('not ready'))
     const ename = req.query.name
     const iname = req.query.item
-    const it = [bot.heldItem, ...bot.inventory.items()].find(i => i?.name === iname)
+    const it = carried(iname, req.query.title)
     if (!it) return err(res, new Error(`no ${iname} in inventory`))
     const here = bot.entity.position
     const target = Object.values(bot.entities)
@@ -3927,7 +3929,7 @@ app.get('/withdraw', async (req, res) => {
     const item = found.sort((a, b) => (a.durabilityUsed || 0) - (b.durabilityUsed || 0))[0]
     if (!item) { chest.close(); return err(res, new Error(`no ${name} in chest`)) }
     const take = Math.min(count, found.filter(i => i.type === item.type).reduce((sum, i) => sum + i.count, 0))
-    if (item.stackSize === 1) await bot.clickWindow(item.slot, 0, 1)
+    if (take === item.count) await bot.clickWindow(item.slot, 0, 1)
     else await chest.withdraw(item.type, null, take)
     chest.close()
     ok(res, { withdrew: item.name, count: item.stackSize === 1 ? 1 : take, ...traits(item) })
@@ -6170,7 +6172,7 @@ app.get('/enchant', async (req, res) => {
   } catch (e) { err(res, e) }
 })
 
-// GET /rename?item=&name= : walk to the nearest anvil and christen an item. Costs 1 of MY
+// GET /rename?item=&name=&title= : walk to the nearest anvil and christen an item. Costs 1 of MY
 // levels (the anvil's rename fee) and wears the anvil a step; name caps at 35 chars. The
 // mineflayer plugin streams the name a character at a time like a vanilla client typing.
 // (Forged 07-21, the day the blades got names — Occam was first.)
@@ -6238,7 +6240,7 @@ app.get('/rename', async (req, res) => {
     const ab = bot.findBlock({ matching: anvilIds, maxDistance: 16 })
     if (!ab) return err(res, new Error('no anvil within 16'))
     await bot.pathfinder.goto(new goals.GoalNear(ab.position.x, ab.position.y, ab.position.z, 2))
-    const item = bot.inventory.items().find(i => i.name === itemName)
+    const item = carried(itemName, req.query.title)
     if (!item) return err(res, new Error(`no ${itemName} in pockets`))
     const anvil = await bot.openAnvil(ab)
     try {
