@@ -11,6 +11,8 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Fixed
+- **`/placeitem` hangs paintings and item frames.** Both are entities, so the block behind the check stayed air and every
+  painting on the wall was reported as refused. It now waits for the painting itself to appear.
 - **`/harvest` replants the whole field.** Starting without seeds left the first rows bare, and picking up drops used the
   time meant for filling them. Sowing now has its own share of the clock.
 - **`/walk` stops when it arrives.** It ran its clock out and sailed past the mark, off ledges and through gates.

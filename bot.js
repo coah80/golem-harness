@@ -4278,6 +4278,14 @@ async function faceTo (side) {
   }
   return false
 }
+const HANGS = /^(painting|(glow_)?item_frame)$/
+async function hang (name, cell, ref, faceVec) {
+  const up = () => Object.values(bot.entities).filter(e => e.name === name && e.position.distanceTo(cell.offset(0.5, 0.5, 0.5)) < 3).length
+  const before = up()
+  await bot._genericPlace(ref, faceVec, { swingArm: 'right' })
+  for (let i = 0; i < 20 && up() <= before; i++) await new Promise(resolve => setTimeout(resolve, 100))
+  if (up() <= before) throw new Error(`the ${name} did not go up, it needs more bare wall or something already hangs there`)
+}
 async function layBlock ({ name, x, y, z, against, face, half, stay }) {
   const it = bot.inventory.items().find(i => i.name === name)
   if (!it) throw new Error(`no ${name} in inventory`)
@@ -4295,7 +4303,7 @@ async function layBlock ({ name, x, y, z, against, face, half, stay }) {
   const faceDir = (face || '').toUpperCase()
   if (!faceDir) {
     await bot.lookAt(cell.offset(0.5, 0.5, 0.5), true)
-    return crouchedOver(ref, () => bot.placeBlock(ref, faceVec))
+    return crouchedOver(ref, () => HANGS.test(name) ? hang(name, cell, ref, faceVec) : bot.placeBlock(ref, faceVec))
   }
   if (!/^[NSEW]$/.test(faceDir)) throw new Error('face must be N, S, E or W')
   if (!await faceTo(SIDES[faceDir])) throw new Error(`could not keep looking ${faceDir}`)
