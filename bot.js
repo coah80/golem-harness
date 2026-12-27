@@ -4129,6 +4129,7 @@ app.get('/unequip', async (req, res) => {
   } catch (e) { err(res, e) }
 })
 
+const COASTING = 0.25
 function dropAhead () {
   const Vec3 = require('vec3').Vec3
   const { x, y, z } = bot.entity.position
@@ -4147,18 +4148,21 @@ app.get('/walk', async (req, res) => {
     const seconds = Math.min(10, parseFloat(req.query.seconds || '1'))
     const eye = bot.entity.position.offset(0, 1.62, 0)
     if (!req.query.x || !req.query.z) return err(res, new Error('x and z required'))
-    await bot.lookAt(new Vec3(parseFloat(req.query.x), eye.y, parseFloat(req.query.z)), true)
+    const mark = new Vec3(parseFloat(req.query.x), eye.y, parseFloat(req.query.z))
+    const heading = mark.minus(eye).unit()
+    const left = () => mark.minus(bot.entity.position).dot(new Vec3(heading.x, 0, heading.z))
+    await bot.lookAt(mark, true)
     bot.setControlState('forward', true)
     bot.setControlState('jump', bot.entity.isInWater || req.query.jump === '1')
     const until = Date.now() + seconds * 1000
     let stoppedAt = null
-    while (Date.now() < until && !stoppedAt) {
+    while (Date.now() < until && !stoppedAt && left() > COASTING) {
       if (bot.entity.onGround && req.query.jump !== '1') stoppedAt = dropAhead()
       if (!stoppedAt) await bot.waitForTicks(1)
     }
     bot.setControlState('forward', false)
     bot.setControlState('jump', false)
-    ok(res, { pos: round(bot.entity.position), ...(stoppedAt && { stoppedAt }) })
+    ok(res, { pos: round(bot.entity.position), reached: left() <= COASTING, ...(stoppedAt && { stoppedAt }) })
   } catch (e) { err(res, e) }
 })
 

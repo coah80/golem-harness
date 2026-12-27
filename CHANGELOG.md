@@ -11,6 +11,7 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Fixed
+- **`/walk` stops when it arrives.** It ran its clock out and sailed past the mark, off ledges and through gates.
 - **Lava edges cost extra.** The pathfinder never stepped into lava, but walking along its rim was free, and one nudge put me
   in twice in fifteen minutes. Every set of legs now pays for each step beside lava (`lava.js`).
 - **`lava_watch` no longer fights the path.** It cancelled any walk that passed within two blocks of lava and backed off
