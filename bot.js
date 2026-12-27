@@ -30,6 +30,8 @@ const session = versions.open({ host: HOST, port: PORT, version: VERSION })
 const mineflayer = require('mineflayer')
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
 const { loose } = require('./archery')
+const lavaEdges = require('./lava')
+const batFireballs = require('./fireballs')
 const plainStepCost = Movements.prototype.exclusionStep
 Movements.prototype.exclusionStep = function (block) {
   const onMagma = block.position && this.getBlock(block.position, 0, -1, 0).name === 'magma_block'
@@ -139,6 +141,7 @@ let ready = false
 const navPlaced = []   // blocks the pathfinder placed as scaffolding, awaiting /tidy cleanup
 let considerateMoves = null    // default no-dig profile (protects builds + terrain)
 let minerMoves = null
+let fearLava = null
 let forestryMoves = null       // lumberjack profile: may break ONLY leaves+logs (built at spawn)
 
 // ---- collectBlock cage (07-20): mineflayer-collectblock's collect() installs ITS OWN default
@@ -151,7 +154,7 @@ let forestryMoves = null       // lumberjack profile: may break ONLY leaves+logs
 // approaches), and ALWAYS give the pathfinder back the legs it was wearing before.
 async function collectSafely (block) {
   const prev = bot.pathfinder.movements   // considerate normally; forestry mid-/gather
-  const cage = new Movements(bot)
+  const cage = fearLava(new Movements(bot))
   cage.canDig = true
   cage.maxDropDown = 3
   cage.liquidCost = 15
@@ -178,7 +181,8 @@ async function collectSafely (block) {
 
 bot.once('spawn', () => {
   mcData = require('minecraft-data')(bot.version)
-  const moves = new Movements(bot)
+  fearLava = lavaEdges(bot)
+  const moves = fearLava(new Movements(bot))
   // ---- CONSIDERATE PLAYER: don't vandalize builds/terrain, don't litter ----
   moves.canDig = false            // NEVER break blocks to travel — protects your house AND the
                                   // landscape (no tunneling shortcuts). NB: collectBlock swaps in
@@ -211,7 +215,7 @@ bot.once('spawn', () => {
   // leaf to free itself from a foliage wedge. Every other block (stone, dirt, ore, sand, and
   // every plank/door/block of your builds) stays UNbreakable, so the no-tunnel / no-x-ray
   // fairness floor is exactly as before. Swapped in only while /gather is harvesting wood.
-  forestryMoves = new Movements(bot)
+  forestryMoves = fearLava(new Movements(bot))
   forestryMoves.canDig = true
   forestryMoves.maxDropDown = 2          // gentler drops off trunk tops → avoid fall damage
   forestryMoves.allow1by1towers = false
@@ -223,7 +227,7 @@ bot.once('spawn', () => {
     cantBreak.add(blk.id)
   }
   forestryMoves.blocksCantBreak = cantBreak
-  minerMoves = new Movements(bot)
+  minerMoves = fearLava(new Movements(bot))
   minerMoves.maxDropDown = 3
   minerMoves.allow1by1towers = false
   minerMoves.scafoldingBlocks = []
@@ -1759,6 +1763,12 @@ setInterval(async () => {
   unburying = false
   emitEvent('reflex', `dug ${dug} loose blocks off my head`)
 }, 200)
+const deflect = { name: 'deflect', on: true }
+reflexes.push(deflect)
+batFireballs(bot, {
+  isOn: () => deflect.on,
+  onSwing: gap => emitEvent('combat', `swung at a fireball ${gap.toFixed(1)} blocks out`)
+})
 const HOME_COMMAND = process.env.HOME_COMMAND || ''
 const ESCAPE_COMMAND = process.env.ESCAPE_COMMAND || ''
 reflexes.push({ name: 'bail', on: !!HOME_COMMAND })
@@ -2371,11 +2381,16 @@ reflexes.unshift({
           hits.push({ dx, dz, d: Math.abs(dx) + Math.abs(dz), dir: compass(dx, dz) || 'UNDER ME', key: `${p.x + dx},${p.y + dy},${p.z + dz}` })
         }
       }
-      const standing = !bot.pathfinder.isMoving() && this._stood && p.equals(this._stood)
+      const steered = bot.pathfinder.isMoving() || (this._stood && p.equals(this._stood))
       const known = this._known
+      const watched = this._stood
+      const flowedIn = h => {
+        const [x, y, z] = h.key.split(',').map(Number)
+        return !known.has(h.key) && Math.abs(x - watched.x) <= 2 && Math.abs(z - watched.z) <= 2 && y >= watched.y - 1 && y <= watched.y + 2
+      }
       this._stood = p
       this._known = new Set(hits.map(h => h.key))
-      const live = standing && !bot.entity.isInLava ? hits.filter(h => !known.has(h.key)) : hits
+      const live = steered && watched && !bot.entity.isInLava ? hits.filter(flowedIn) : hits
       if (live.length) {
         this._hit = live[0]
         return true

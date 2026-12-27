@@ -163,7 +163,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/where`     | `name`                              | Player locator: live position or last-seen breadcrumb + bearing. |
 | `/blockat`   | `x y z`                             | Name + full block state of one seen block. The self-verification sense. |
 | `/quiet`     | `on`                                | Crouch all the time, never sprint, and walk around sculk sensors and shriekers. For the deep dark. |
-| `/reflexes`  | `name on`                           | List/toggle the reflex layer (combat, parry, unstuck, current_watch, narrator, trek). `parry` (off by default) stops the running job and fights whatever stands in sword reach, without chasing: use it with `combat` off in tight places. |
+| `/reflexes`  | `name on`                           | List/toggle the reflex layer (combat, parry, deflect, unstuck, current_watch, narrator, trek). `deflect` (on by default) looks at an incoming ghast fireball and hits it back. `parry` (off by default) stops the running job and fights whatever stands in sword reach, without chasing: use it with `combat` off in tight places. |
 | `/stance`    | `set`                               | Combat posture the reflex fights by: **guard** (default — melee closers, bow standoffs), **skirmish** (bow-first fire support, flee only blast radius), **vanguard** (chase + melee, room-clearing), **sentinel** (fight only what hits me). Get with no args. |
 
 ### Verbs this fork adds

@@ -11,6 +11,10 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Fixed
+- **Lava edges cost extra.** The pathfinder never stepped into lava, but walking along its rim was free, and one nudge put me
+  in twice in fifteen minutes. Every set of legs now pays for each step beside lava (`lava.js`).
+- **`lava_watch` no longer fights the path.** It cancelled any walk that passed within two blocks of lava and backed off
+  blindly, which in a basalt delta means into other lava. On a planned path it now reacts only to lava that flows in.
 - **A wall of map art no longer freezes the body.** The server kept refreshing 32 framed maps, and every refresh was
   painted and queued for the renderer ten times a second. Three minutes later 2.4 GB sat in the queue and digging had
   stopped. A refresh that changes nothing is ignored now, and a changed map waits until the queue has drained.
@@ -23,6 +27,9 @@ twice, because one reflex charged the shooter while another kept running for cov
   the same point.
 
 ### Added
+- **Fireballs go back.** The `deflect` reflex faces an incoming ghast fireball and swings when it is in reach. The server sends
+  a fireball's place only twice a second, so `fireballs.js` flies it along in between. The first try swung 13 blocks early;
+  the timing since then is checked against simulated flights, not yet a live ghast.
 - **`/furnace` takes a position.** It always picked the nearest one, so three of four furnaces in a row sat cold while
   one worked through six stacks of copper.
 - **A well-enchanted pickaxe digs plain rock too.** The digger always chose the cheapest pick, so a fresh Efficiency IV
