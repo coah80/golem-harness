@@ -5,6 +5,15 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-27 — a theatre in a quarry
+
+### Added
+- **`/stonecut`.** Rows of stone seats needed a hundred stairs, and a crafting table wastes a third of the stone on them.
+
+### Fixed
+- **Doors and chests open with a tool in hand.** The body sneaks before using an axe or a shovel on a block, and a sneaking
+  player does not open doors. It came home from digging and stood in its own doorway.
+
 ## 2026-12-26 — starting over with nothing
 
 The body lost all its gear and began again in a cave mouth with a stone sword. A skeleton two blocks away shot it dead
