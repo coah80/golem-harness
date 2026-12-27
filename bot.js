@@ -5181,7 +5181,7 @@ app.get('/use', async (req, res) => {
         if (filled() <= before) return err(res, new Error(`the bucket is not full: ${b.name} there may be flowing, not a source, or the bag has no free slot`))
       }
     } else {
-      const shaping = !/_shelf$/.test(b.name) && /_(hoe|shovel|axe)$/.test(bot.heldItem ? bot.heldItem.name : '')
+      const shaping = !/(_shelf|_door|_trapdoor|_gate|chest|barrel|_table|_button|lever)$/.test(b.name) && /_(hoe|shovel|axe)$/.test(bot.heldItem ? bot.heldItem.name : '')
       if (shaping) {
         bot.setControlState('sneak', true)
         await bot.waitForTicks(2)
