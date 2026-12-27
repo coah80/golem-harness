@@ -1201,7 +1201,7 @@ function airPrecheck(dest, range = 1) {
     const t0 = Date.now()
     const d0 = dest.floored()
     if (!bot.blockAt(d0)) return { verdict: 'inconclusive', why: 'goal chunk not loaded' }
-    const r = Math.max(1, Math.min(3, range))
+    const r = Math.ceil(Math.max(1, Math.min(3, range)))
     const targets = new Set()
     for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) for (let dz = -r; dz <= r; dz++) {
       const p = d0.offset(dx, dy, dz)
@@ -3400,7 +3400,7 @@ app.get('/goto', async (req, res) => {
     const Vec3 = require('vec3').Vec3
     const x = parseFloat(req.query.x), y = parseFloat(req.query.y), z = parseFloat(req.query.z)
     if (![x, y, z].every(Number.isFinite)) return err(res, new Error('x, y, z required'))
-    const range = parseInt(req.query.range || '1')
+    const range = parseFloat(req.query.range || '1')
     let dropped = false
     res.on('close', () => { if (!res.writableEnded) { dropped = true; if (turn === walkTurn) dropGoal() } })
     const wanted = () => turn === walkTurn && !dropped
@@ -3417,7 +3417,7 @@ app.get('/goto', async (req, res) => {
 app.get('/come', async (req, res) => {
   try {
     if (!ready) return err(res, new Error('not ready'))
-    const range = parseInt(req.query.range || '2')
+    const range = parseFloat(req.query.range || '2')
     // PLAYERS first (07-14): "/come?name=<player>" used to fail — this verb only ever
     // knew blocks. Live entity if tracked, else the last-seen breadcrumb from /where.
     const who = req.query.name && bot.players && bot.players[req.query.name]
@@ -3675,7 +3675,7 @@ function stopFollow () {
 app.get('/follow', (req, res) => {
   try {
     const name = req.query.name
-    const range = parseInt(req.query.range || '2')
+    const range = parseFloat(req.query.range || '2')
     const target = (bot.players[name] && bot.players[name].entity)
     if (!target) return err(res, new Error(`player '${name}' not in view (get closer or check name)`))
     stopFollow()
@@ -4700,7 +4700,7 @@ app.get('/goto_wp', async (req, res) => {
     if (!name) return err(res, new Error('name required'))
     const wp = waypoints.get(name)
     if (!wp) return err(res, new Error('unknown waypoint: ' + name))
-    const range = parseInt(req.query.range || '1')
+    const range = parseFloat(req.query.range || '1')
     const Vec3v = require('vec3').Vec3
     claimLane('goto_wp', 120000)                   // soft lane: my legs, my walk (07-21)
     const r = await stagedGoto(new Vec3v(wp.x, wp.y, wp.z), range)   // full staged-goto smarts (07-12)
@@ -5903,7 +5903,7 @@ app.get('/safe_goto', async (req, res) => {
     const Vec3 = require('vec3').Vec3
     const x = parseFloat(req.query.x), y = parseFloat(req.query.y), z = parseFloat(req.query.z)
     if (![x, y, z].every(Number.isFinite)) return err(res, new Error('x, y, z required'))
-    const range = parseInt(req.query.range || '2')
+    const range = parseFloat(req.query.range || '2')
     const dest = new Vec3(x, y, z)
     const verbose = req.query.verbose === '1'
     const segLen = 24

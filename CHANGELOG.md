@@ -11,6 +11,8 @@ The body lost all its gear and began again in a cave mouth with a stone sword. A
 twice, because one reflex charged the shooter while another kept running for cover, and each cancelled the other's walk.
 
 ### Fixed
+- **`range=.8` means 0.8.** Ranges were read as whole numbers, so `.8` became nothing at all and every goal came back as
+  sealed inside solid rock, on an open bridge.
 - **`/use` clicks signs.** A sign counts as see-through, so ink and dye were used on the air behind it: every call said ok
   and no sign ever glowed.
 - **`/placeitem` hangs paintings and item frames.** Both are entities, so the block behind the check stayed air and every
