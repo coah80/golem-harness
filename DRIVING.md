@@ -197,6 +197,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/furnace`   | `item fuel count x y z`             | Load a furnace and walk away. Call it again to take what is done. Without a position it uses the nearest one. |
 | `/brew`      | `ingredient bottles count fuel take`| Work a brewing stand. `brewing: false` in the reply means nothing started. |
 | `/anvil`     | `item with count slot dry`          | Combine or repair; `slot` picks one of several alike. `dry=1` only shows the level cost. |
+| `/grind`     | `item slot`                         | Strip an item's enchantments at the nearest grindstone for some experience. Cannot be undone. |
 | `/rename`    | `item name`                         | Rename an item at an anvil within 16. |
 | `/cartography` | `map do=zoom\|copy\|lock times`    | Work on a filled map at the cartography table within 16. Returns the number of the new map. |
 | `/readmap`   | `map`                               | Save a map from my bag as `map.png`. |

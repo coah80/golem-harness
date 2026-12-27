@@ -2611,6 +2611,7 @@ require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
 require('./stash')(app, bot, { ok, err })
 const recount = require('./crafting')(app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSoftCover, collectSafely })
+require('./grindstone')(app, bot, { ok, err, goals, recount })
 require('./cartography')(app, bot, { ok, err, recount, mapNumber: item => camera.aboutItem(item).map, mapPicture: camera.mapPicture })
 
 let lastTickSnap = null   // /tick?delta=1 diffs against the previous tick (single-pilot assumption)

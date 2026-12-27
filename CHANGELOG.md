@@ -34,6 +34,8 @@ twice, because one reflex charged the shooter while another kept running for cov
   the same point.
 
 ### Added
+- **`/grind` strips an enchanted item at a grindstone.** A bad roll cost two diamonds before; now the same sword goes back
+  on the table for nothing but levels.
 - **Fireballs go back.** The `deflect` reflex faces an incoming ghast fireball and swings when it is in reach. The server sends
   a fireball's place only twice a second, so `fireballs.js` flies it along in between. The first try swung 13 blocks early;
   the timing since then is checked against simulated flights, not yet a live ghast.
