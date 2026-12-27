@@ -10,7 +10,8 @@ const CROPS = {
 }
 const REACH = 3.8
 const MEALS_PER_CROP = 8
-const CLEAN_UP_MS = 12000
+const PICK_UP_MS = 12000
+const SOW_MS = 14000
 
 module.exports = (app, bot, { ok, err, claimLane, releaseLane }) => {
   const isRipe = block => CROPS[block.name] && Number(block.getProperties().age) === CROPS[block.name].ripe
@@ -85,7 +86,10 @@ module.exports = (app, bot, { ok, err, claimLane, releaseLane }) => {
 
   app.get('/harvest', async (req, res) => {
     const radius = Math.min(24, parseFloat(req.query.radius || '10'))
-    const until = Date.now() + 1000 * Math.min(100, parseFloat(req.query.seconds || '60'))
+    const span = 1000 * Math.min(100, parseFloat(req.query.seconds || '60'))
+    const until = Date.now() + span
+    const sowFrom = until - Math.min(SOW_MS, span / 4)
+    const cutUntil = sowFrom - Math.min(PICK_UP_MS, span / 4)
     const skipped = new Set()
     const reachable = spots => spots.filter(p => !skipped.has(`${p}`))
     let meal = parseInt(req.query.meal || '0')
@@ -95,7 +99,7 @@ module.exports = (app, bot, { ok, err, claimLane, releaseLane }) => {
     let feeding = false
     claimLane('harvest', until - Date.now())
     try {
-      while (Date.now() < until - CLEAN_UP_MS) {
+      while (Date.now() < cutUntil) {
         const young = meal > 0 ? reachable(youngCrops(radius)) : []
         const ripe = reachable(ripeCrops(radius))
         if (!(feeding ? young : ripe).some(p => away(p) <= REACH)) feeding = !feeding && young.length > 0
@@ -119,7 +123,7 @@ module.exports = (app, bot, { ok, err, claimLane, releaseLane }) => {
         cut++
         if (await replant(at, seed)) sown++
       }
-      await pickUp(radius, until)
+      await pickUp(radius, sowFrom)
       sown += await fillBare(radius, until)
       ok(res, { cut, sown, fed, outOfReach: skipped.size, stillRipe: ripeCrops(radius).length })
     } catch (e) {
