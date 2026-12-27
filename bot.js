@@ -5164,7 +5164,7 @@ app.get('/use', async (req, res) => {
     // raw item-use (aim + right-click-the-item) for: liquids (fill), AIR targets (pour into a hole —
     // activateBlock on solids does NOT pour, learned live 07-12), or explicit ?raw=1
     const feedsPlant = req.query.item === 'bone_meal' && !/^(cave_|void_)?air$/.test(b.name)
-    const rawUse = !feedsPlant && (b.name.includes('water') || b.name.includes('lava') || blockTransparent(b) || /_bucket$/.test(req.query.item || '') || req.query.raw === '1')
+    const rawUse = !feedsPlant && !/_sign$/.test(b.name) && (b.name.includes('water') || b.name.includes('lava') || blockTransparent(b) || /_bucket$/.test(req.query.item || '') || req.query.raw === '1')
     if (rawUse) {
       const filled = () => bot.inventory.items().filter(i => /_bucket$/.test(i.name)).reduce((sum, i) => sum + i.count, 0)
       const before = filled()
