@@ -545,6 +545,8 @@ fn Studio.figure(mut s: Studio, b: Being, name: str, found_layer: str, skin: str
         chain([scaled(-1.0, -1.0, 1.0), turned('y', QUARTER), shifted(0.0, 6.0, 0.0)])
     } else if name == "leash_knot" {
         scaled(-1.0, -1.0, 1.0)
+    } else if name == "cushion" {
+        chain([scaled(-1.0, -1.0, 1.0), shifted(0.0, 4.0, 0.0)])
     } else {
         flipped()
     }

@@ -16,6 +16,7 @@ const WORDS = {
     'jellie',
     'all_black'
   ],
+  cushion: DYES,
   fox: ['', 'snow'],
   frog: ['temperate', 'warm', 'cold'],
   horse: ['white', 'creamy', 'chestnut', 'brown', 'black', 'gray', 'darkbrown'],
@@ -26,7 +27,8 @@ const WORDS = {
   shulker: [...DYES, ''],
   trader_llama: LLAMAS
 }
-const KEYS = { fox: 'type', horse: 'type_variant', mooshroom: 'type', rabbit: 'type', shulker: 'color' }
+const KEYS = { cushion: 'color', fox: 'type', horse: 'type_variant', mooshroom: 'type', rabbit: 'type', shulker: 'color' }
+const UNSAID = { cushion: 'white' }
 const HOMES = ['desert', 'jungle', 'plains', 'savanna', 'snow', 'swamp', 'taiga']
 const JOBS = [
   null,
@@ -74,7 +76,7 @@ function variantOf (bot, name, read) {
       job: JOBS[data.villagerProfession ?? data.profession] || null
     }
   const value = choice(read(KEYS[name] || 'variant'))
-  if (typeof value !== 'number') return undefined
+  if (typeof value !== 'number') return UNSAID[name] && { word: UNSAID[name] }
   const key = keysOf(bot).get(`minecraft:${name}_variant`)?.[value]
   return key ? { key } : { word: WORDS[name]?.[value & 255] || undefined }
 }

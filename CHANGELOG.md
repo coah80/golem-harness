@@ -5,6 +5,12 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-28 — cushions
+
+### Fixed
+- **Cushions sit where they are, in their own colour.** The camera drew them like walking mobs, a block and a half too high,
+  and always orange. 36 red theatre seats looked like a shelf of planks.
+
 ## 2026-12-27 — a theatre in a quarry
 
 ### Added
