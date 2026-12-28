@@ -6218,7 +6218,7 @@ app.get('/anvil', async (req, res) => {
     await bot.waitForTicks(10)
     const result = anvil.slots[2]
     const cost = price
-    const offer = result && { name: result.name, enchants: result.enchants.map(e => `${e.name} ${e.lvl}`), durability: result.maxDurability ? result.maxDurability - (result.durabilityUsed || 0) : undefined }
+    const offer = result && { name: result.name, ...traits(result) }
     if (!result) throw new Error('the anvil makes nothing of that')
     if (req.query.dry) return ok(res, { offer, price: cost, myLevel: bot.experience.level })
     if (cost > bot.experience.level) throw new Error(`costs ${cost} levels, I have ${bot.experience.level}`)
