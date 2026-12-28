@@ -9,8 +9,10 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
 ### Added
 - **`/loom`.** A bastion had two snout patterns in a chest and nothing to do with them. Now they go on a banner.
+- **`/anvil withslot=`.** Six different enchanted books in one bag, and the anvil only ever took the first.
 
 ### Fixed
+- **`/enchant` wants one free slot.** With a full bag the leftover lapis fell on the floor, twice.
 - **Riders get off when their boat is gone.** A cured villager got a new room, and every photo of the room was empty. The camera
   still drew the villager in the boat I had broken, inside the wall.
 

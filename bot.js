@@ -6121,6 +6121,7 @@ app.get('/enchant', async (req, res) => {
     if (!item) return err(res, new Error(`no ${itemName} in pockets`))
     const lapis = bot.inventory.items().find(i => i.name === 'lapis_lazuli')
     if (!lapis) return err(res, new Error('no lapis_lazuli in pockets — the table burns 1-3 per enchant'))
+    if (bot.inventory.emptySlotCount() < 1) return err(res, new Error('no room in my bag, so the lapis would land on the floor'))
     const table = await bot.openEnchantmentTable(tb)
     const propTap = (p) => console.log(`[enchant] prop packet: windowId=${p.windowId} property=${p.property} value=${p.value}`)
     bot._client.on('craft_progress_bar', propTap)
@@ -6194,13 +6195,19 @@ app.get('/anvil', async (req, res) => {
     bot._client.on('craft_progress_bar', readPrice)
     anvil = await bot.openBlock(block)
     const pick = (name, enchanted) => anvil.slots.findIndex((i, slot) => slot > 2 && i && i.name === name && (!enchanted || i.enchants.length))
-    const chosen = req.query.slot ? parseInt(req.query.slot) - 6 : -1
-    if (req.query.slot && anvil.slots[chosen]?.name !== first) throw new Error(`slot ${req.query.slot} holds no ${first}`)
+    const named = (slot, name) => {
+      if (!slot) return -1
+      const at = parseInt(slot) - 6
+      if (anvil.slots[at]?.name !== name) throw new Error(`slot ${slot} holds no ${name}`)
+      return at
+    }
+    const chosen = named(req.query.slot, first)
+    const added = named(req.query.withslot, second)
     const from = [chosen, pick(first, true), pick(first)].find(slot => slot > 2) ?? -1
     if (from < 3) throw new Error(`no ${first} in my bag`)
     await bot.clickWindow(from, 0, 0)
     await bot.clickWindow(0, 0, 0)
-    const material = pick(second)
+    const material = added > 2 ? added : pick(second)
     if (material < 3) throw new Error(`no ${second} in my bag`)
     const stack = anvil.slots[material].count
     if (stack < count) throw new Error(`only ${stack} ${second}`)

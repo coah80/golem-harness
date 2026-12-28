@@ -198,7 +198,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/stonecut`  | `item makes count`                  | Cut stone at a stonecutter within 8. One stone gives one stair, where a crafting table takes six for four. Asking for a shape it cannot make lists the ones it can. |
 | `/loom`      | `banner dye pattern choice`         | Weave one layer onto a banner at a loom within 8. `pattern` is a pattern item in the bag. Without one, `choice` counts along the basic patterns from 0. |
 | `/brew`      | `ingredient bottles count fuel take`| Work a brewing stand. `brewing: false` in the reply means nothing started. |
-| `/anvil`     | `item with count slot dry`          | Combine or repair; `slot` picks one of several alike. `dry=1` only shows the level cost. |
+| `/anvil`     | `item with count slot withslot dry` | Combine or repair; `slot` and `withslot` pick one of several alike. `dry=1` only shows the level cost. |
 | `/grind`     | `item slot`                         | Strip an item's enchantments at the nearest grindstone for some experience. Cannot be undone. |
 | `/rename`    | `item name`                         | Rename an item at an anvil within 16. |
 | `/cartography` | `map do=zoom\|copy\|lock times`    | Work on a filled map at the cartography table within 16. Returns the number of the new map. |
