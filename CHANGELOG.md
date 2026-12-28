@@ -10,6 +10,10 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ### Added
 - **`/loom`.** A bastion had two snout patterns in a chest and nothing to do with them. Now they go on a banner.
 
+### Fixed
+- **Riders get off when their boat is gone.** A cured villager got a new room, and every photo of the room was empty. The camera
+  still drew the villager in the boat I had broken, inside the wall.
+
 ## 2026-12-28 — cushions
 
 ### Fixed

@@ -26,13 +26,20 @@ module.exports = (bot, wire) => {
     if (!ridden || real.distanceTo(ridden) > ADRIFT) corrected = real
   })
 
-  bot._client.on('set_passengers', ({ entityId, passengers }) => {
-    const mount = bot.vehicle
-    if (!mount || mount.id !== entityId || passengers.includes(bot.entity.id)) return
-    mount.passengers = (mount.passengers || []).filter(rider => rider.id !== bot.entity.id)
+  const letOff = (mount, staying) => {
+    const riders = mount.passengers || []
+    mount.passengers = riders.filter(({ id }) => staying.includes(id))
+    for (const rider of riders) if (!staying.includes(rider.id) && rider.vehicle === mount) rider.vehicle = null
+    if (bot.vehicle !== mount || staying.includes(bot.entity.id)) return
     bot.vehicle = null
     bot.emit('dismount', mount)
+  }
+
+  bot._client.on('set_passengers', ({ entityId, passengers }) => {
+    const mount = bot.entities[entityId]
+    if (mount) letOff(mount, passengers)
   })
+  bot.on('entityGone', mount => letOff(mount, []))
 
   bot.on('dismount', () => { bot.physicsEnabled = true })
 
