@@ -196,6 +196,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/slots`     | `x y z take put slot count from`    | A container slot by slot; `take=0,1` or `put=<item> slot=N`. |
 | `/furnace`   | `item fuel count x y z`             | Load a furnace and walk away. Call it again to take what is done. Without a position it uses the nearest one. |
 | `/stonecut`  | `item makes count`                  | Cut stone at a stonecutter within 8. One stone gives one stair, where a crafting table takes six for four. Asking for a shape it cannot make lists the ones it can. |
+| `/loom`      | `banner dye pattern choice`         | Weave one layer onto a banner at a loom within 8. `pattern` is a pattern item in the bag. Without one, `choice` counts along the basic patterns from 0. |
 | `/brew`      | `ingredient bottles count fuel take`| Work a brewing stand. `brewing: false` in the reply means nothing started. |
 | `/anvil`     | `item with count slot dry`          | Combine or repair; `slot` picks one of several alike. `dry=1` only shows the level cost. |
 | `/grind`     | `item slot`                         | Strip an item's enchantments at the nearest grindstone for some experience. Cannot be undone. |

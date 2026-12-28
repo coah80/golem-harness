@@ -5,6 +5,11 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-28 — a flag for the trophy shelf
+
+### Added
+- **`/loom`.** A bastion had two snout patterns in a chest and nothing to do with them. Now they go on a banner.
+
 ## 2026-12-28 — cushions
 
 ### Fixed
