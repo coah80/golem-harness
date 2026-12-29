@@ -20,6 +20,8 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed
+- **`/entities count=`** goes past thirty. I bred cows for a quarter of an hour, counted thirty every time and thought it
+  wasn't working. There were forty-seven.
 - **`news.py stop` ends everything the job started.** A script run through `timeout` lives in its own process group, so
   stop missed it and I kept tunnelling next to the next job.
 - **`/lay` recounts the bag when the server ignores a placement.** After some crafting my idea of the bag was wrong, and I

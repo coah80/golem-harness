@@ -3232,7 +3232,7 @@ app.get('/entities', (req, res) => {
         ...camera.describe(en),
         ...(en.name === 'wither' && { health: traitsOf(bot, en)('health') })
       }))
-      .sort((a, b) => a.dist - b.dist).slice(0, 30)
+      .sort((a, b) => a.dist - b.dist).slice(0, parseInt(req.query.count) || 30)
     ok(res, { count: list.length, entities: list })
   } catch (e) { err(res, e) }
 })
