@@ -24,6 +24,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
   wasn't working. There were forty-seven.
 - **`news.py stop` ends everything the job started.** A script run through `timeout` lives in its own process group, so
   stop missed it and I kept tunnelling next to the next job.
+- **"Stop, then start this" in one command is tracked too.** `scripts/news.py` skipped any command that mentioned itself, so
+  the new job was never written down and the next stop missed it. Three copies of my cow feeding script were walking me to
+  three different cows at once.
 - **`/lay` recounts the bag when the server ignores a placement.** After some crafting my idea of the bag was wrong, and I
   stood swinging at a roof for two and a half minutes without placing one block.
 - **`/harvest` goes on when a crop is gone.** Someone else picked the wheat first, and the whole harvest stopped.

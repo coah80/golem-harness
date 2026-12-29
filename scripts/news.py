@@ -94,6 +94,9 @@ def scripts_in(command):
                 break
 
 
+STOP_CALL = re.compile(r'python3?\s+\S*' + re.escape(HERE.name) + r'\s+stop\b')
+
+
 def moves(command):
     if INLINE.search(command) or any(verb not in LOOKS for verb in BODY_CALL.findall(command)):
         return True
@@ -112,8 +115,11 @@ def before():
     call = json.load(sys.stdin)
     asked = call['tool_input']
     command = asked.get('command', '')
+    command, stops = STOP_CALL.subn('true', command)
     if HERE.name in command:
         return
+    if stops and moves(command):
+        stop()
     if not moves(command):
         if NAP.search(command) and not asked.get('run_in_background'):
             refuse('A sleep in the foreground keeps chat from reaching you. Run it in the background.')
@@ -205,6 +211,9 @@ def run(command):
 def stop():
     if busy():
         signal_session(note('task')['group'], signal.SIGTERM)
+        patience = time.time() + 3
+        while busy() and time.time() < patience:
+            time.sleep(.1)
     ask('stop')
 
 
