@@ -111,6 +111,7 @@ say('sand', bag().get('sand', 0))
 - To rejoin: `./body.sh leave`, wait 20 seconds, `./body.sh join`. Faster than that and the server refuses you.
   Entity ids are new after every join.
 - `/ride`, `/dive`, `/sail` and `/fly` cover horses, pigs, camels, striders, nautiluses, boats and happy ghasts.
+- `/glide` flies on an elytra. Carry a rocket for every 60 blocks and three spare.
 
 **Working**
 - "blockUpdate did not fire" often means it worked. Check with `/blockat`.

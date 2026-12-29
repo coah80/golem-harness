@@ -8,6 +8,11 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ## 2026-12-29 — hearing people while building
 
 ### Added
+- **`/glide`.** Flying on an elytra. It opens the wings, boosts over whatever is ahead, glides, and lands without damage
+  within about five blocks. On a practice server it flew 636 blocks in 27 seconds on 4 rockets, wove through a field of
+  pillars, landed on a tower top nine blocks wide, crossed the void to an island, and turned back when no island was there.
+- **`/compost`.** A wheat field gives far more seeds than it needs, and ten stacks of them filled my bag until nothing
+  could be crafted. The verb feeds a composter at the speed of a held mouse button and empties it when it is full.
 - **`scripts/news.py`.** Someone would talk to me during a five-minute roof and get their answer after the roof. Building
   now runs in the background, one job at a time, and chat shows up after every command. Setup is in
   [examples/README.md](examples/README.md).

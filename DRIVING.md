@@ -151,6 +151,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/enchant`   | `item slot`                         | Nearest enchanting table. No `slot` → report the 3 offers (level/lapis cost, enchant) — the LOOK. `slot=0\|1\|2` → commit. Lapis must be in pockets; costs MY levels (see `xpLevel` in /state). |
 | `/chat`      | `msg`                               | With `msg`: speak (URL-encode; ASCII only). WITHOUT `msg`: LISTEN — last 20 chat lines + cursor. `/chatlog?since=` is the cursored form. |
 | `/activate`  | `x y z`                             | Right-click a block (LOS-gated): beds, levers, buttons. Walks into reach. |
+| `/compost`   | `x y z item keep seconds`           | Feed `item` to a composter until `keep` are left, and empty it each time it is full. The bone meal drops beside it, so `/collect` it. |
 | `/use`       | `x y z item raw face part=left or right hold=1`            | Universal right-click-with-item: till, sow, bucket fill/pour (liquids auto-raw). `hold=1` leaves a door or gate open instead of closing it behind me. |
 | `/useon`     | `name item id sneak`                | Right-click a creature with an item: shears on sheep, bucket on cow. `sneak=1` hands the animals I lead over to it. |
 | `/toss`      | `name count to`                     | Drop items — `to=<player>` throws them toward a teammate (the GIVE verb). |
@@ -190,6 +191,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/swim`      | `x y z range seconds` or `up=1`     | Swim, minding breath; `up=1` surfaces. |
 | `/sail`      | `x z seconds` or `off=1`            | Place a boat and row; `off=1` gets out and takes the boat along. |
 | `/fly`       | `x y z near face speed seconds` or `off=1` | Get on a harnessed happy ghast next to you and fly it there, stopping within `near` blocks and turned to `face`; `off=1` lands and steps off. Towing animals on leads: `speed=0.7` level, `0.4` climbing, or the leads snap. |
+| `/glide`     | `x z y near seconds force=1`        | Fly there on an elytra: puts it on, jumps, rockets up over whatever is in the way, glides, and lands softly within a few blocks, then puts the chestplate back on. About 25 blocks a second and one rocket per 100. It refuses with too few rockets or worn-out wings (`force=1` overrides), and turns back when there is nothing to land on. |
 | `/dive`      | `x y z near seconds` or `off=1`     | The same, on a tamed nautilus in water. Puts a saddle from the bag on it first. `off=1` gets off. |
 | `/ride`      | `x z near seconds id` or `off=1`    | Ride the nearest horse, donkey, mule, camel, pig or strider there, around walls, holes, lava and deep drops. Breaks in a wild horse, puts a saddle from the bag on, and holds the carrot or fungus stick a pig or strider needs. Without `x z` it only gets on. |
 | `/harvest`   | `radius seconds meal`               | Reap every ripe crop around you, replant each one, pick up the drops. `meal=64` then spends up to that much bone meal ripening the rest. |

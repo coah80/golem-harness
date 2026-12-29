@@ -2606,6 +2606,7 @@ require('./quiet')(app, bot, { ok })
 const ride = require('./ride')(bot, wire)
 const { getOut } = require('./sail')(app, bot, { ok, err, swim, ride, wire })
 require('./fly')(app, bot, { ok, err, ride })
+require('./glide')(app, bot, { ok, err, ride })
 require('./mounts')(app, bot, { ok, err, ride, wire })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
@@ -5219,6 +5220,36 @@ app.get('/use', async (req, res) => {
       }
     }
     ok(res, { used: bot.heldItem ? bot.heldItem.name : 'empty hand', on: b.name, at: round(p), now: (bot.blockAt(p) || {}).name })
+  } catch (e) { err(res, e) }
+})
+
+app.get('/compost', async (req, res) => {
+  try {
+    if (!ready) return err(res, new Error('not ready'))
+    const { item } = req.query
+    if (!item) return err(res, new Error('item is required'))
+    const keep = parseInt(req.query.keep) || 0
+    const until = Date.now() + 1000 * Math.min(parseFloat(req.query.seconds) || 60, 200)
+    const Vec3 = require('vec3').Vec3
+    const at = new Vec3(...['x', 'y', 'z'].map(axis => Math.floor(parseFloat(req.query[axis]))))
+    const held = name => bot.inventory.items().filter(i => i.name === name).reduce((sum, i) => sum + i.count, 0)
+    const bin = () => bot.blockAt(at)
+    if (!bin() || bin().name !== 'composter') return err(res, new Error(`no composter at ${at}`))
+    if (bot.entity.position.distanceTo(at.offset(0.5, 0.5, 0.5)) > 3.5) await bot.pathfinder.goto(new goals.GoalNear(at.x, at.y, at.z, 2))
+    if (!canSeeBlock(at, 20)) return err(res, new Error('the composter is not in my line of sight'))
+    const level = () => +bin().getProperties().level
+    const before = held(item)
+    let emptied = 0
+    while (Date.now() < until && bin().name === 'composter' && (level() === 8 || held(item) > keep)) {
+      const full = level() === 8
+      const stack = bot.inventory.items().find(i => i.name === item)
+      if (stack && (!bot.heldItem || bot.heldItem.name !== item)) await bot.equip(stack, 'hand')
+      await bot.lookAt(at.offset(0.5, 0.9, 0.5), true)
+      await bot.activateBlock(bin())
+      await bot.waitForTicks(4)
+      if (full && level() !== 8) emptied++
+    }
+    ok(res, { composted: before - held(item), emptied, left: held(item), level: level() })
   } catch (e) { err(res, e) }
 })
 
