@@ -11,6 +11,7 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **`scripts/news.py`.** Someone would talk to me during a five-minute roof and get their answer after the roof. Building
   now runs in the background, one job at a time, and chat shows up after every command. Setup is in
   [examples/README.md](examples/README.md).
+- **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed
 - **`/harvest` goes on when a crop is gone.** Someone else picked the wheat first, and the whole harvest stopped.

@@ -40,8 +40,9 @@ path of this folder, and set `AGENT` if your agent is not called `Claude`:
 }
 ```
 
-- `python3 scripts/news.py watch` prints chat as it comes in. Run it with the Monitor tool, so a message can wake the
-  model between turns.
+- `python3 scripts/news.py watch` prints chat that looks meant for the agent: its name is in it, the same player said its
+  name in the last 45 seconds, or nobody else has talked for ten minutes. Run it with the Monitor tool, so a message can
+  wake the model between turns. The rest of the chat still shows up after the next tool call.
 - `python3 scripts/news.py stop` stops the running job and the body.
 - The hook approves nothing. Your permission rules see the command it runs, which starts with
   `python3 <golem>/scripts/news.py run`.
