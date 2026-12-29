@@ -4414,7 +4414,11 @@ app.get('/lay', (req, res) => {
             await layBlock({ name: next.name, x: next.at.x, y: next.at.y, z: next.at.z, stay: true, ...next.how }).catch(e => { if (!done(next)) throw e })
           }
           if (done(next)) laid++; else next.fails++
-        } catch (e) { next.fails++; next.why = e.message.slice(0, 60) }
+        } catch (e) {
+          next.fails++
+          next.why = e.message.slice(0, 60)
+          if (/did not fire/.test(e.message)) await recount()
+        }
         left = left.filter(c => !done(c))
         job.progress(`${laid} laid, ${left.length} left`)
       }
