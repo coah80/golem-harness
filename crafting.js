@@ -103,7 +103,7 @@ module.exports = (app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSof
     if (!near) return putTableDown()
     const { x, y, z } = near.position
     await bot.pathfinder.goto(new goals.GoalNear(x, y, z, NEAR - 1)).catch(() => {})
-    return null
+    return tableWithin(NEAR) ? null : putTableDown()
   }
 
   async function takeBack (at) {

@@ -27,6 +27,8 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **`/lay` recounts the bag when the server ignores a placement.** After some crafting my idea of the bag was wrong, and I
   stood swinging at a roof for two and a half minutes without placing one block.
 - **`/harvest` goes on when a crop is gone.** Someone else picked the wheat first, and the whole harvest stopped.
+- **`/craft` puts its own table down when the nearest one can't be reached.** There was a table behind a wall full of cows, so
+  I stood next to it with a table in my bag and said I needed a table.
 
 ## 2026-12-28 — a flag for the trophy shelf
 
