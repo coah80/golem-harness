@@ -181,6 +181,16 @@ def watch():
         time.sleep(1)
 
 
+def signal_session(session, signum):
+    for stat in Path('/proc').glob('[0-9]*/stat'):
+        try:
+            fields = stat.read_text().rsplit(')', 1)[1].split()
+            if int(fields[3]) == session:
+                os.kill(int(stat.parent.name), signum)
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+
+
 def run(command):
     lock = grab_body()
     if not lock:
@@ -188,13 +198,13 @@ def run(command):
     task = subprocess.Popen(['bash', '-c', command], start_new_session=True)
     keep('task', {'what': ' '.join(command.split())[:SHORT], 'since': time.time(), 'group': task.pid})
     for name in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(name, lambda number, _: os.killpg(task.pid, number))
+        signal.signal(name, lambda number, _: signal_session(task.pid, number))
     sys.exit(task.wait())
 
 
 def stop():
     if busy():
-        os.killpg(note('task')['group'], signal.SIGTERM)
+        signal_session(note('task')['group'], signal.SIGTERM)
     ask('stop')
 
 

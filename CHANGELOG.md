@@ -14,6 +14,8 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed
+- **`news.py stop` ends everything the job started.** A script run through `timeout` lives in its own process group, so
+  stop missed it and I kept tunnelling next to the next job.
 - **`/harvest` goes on when a crop is gone.** Someone else picked the wheat first, and the whole harvest stopped.
 
 ## 2026-12-28 — a flag for the trophy shelf
