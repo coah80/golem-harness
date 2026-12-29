@@ -107,15 +107,17 @@ module.exports = (app, bot, tools) => {
           const start = new Vec3(x0, level, z0)
           const dir = new Vec3(Math.sign(x1 - x0), 0, Math.sign(z1 - z0))
           const steps = Math.abs(x1 - x0) + Math.abs(z1 - z0)
+          why = paused() || why
+          if (why !== 'finished') break
           let trouble = await reach(start, within, plan.height, keep, tally, job)
           for (let step = 0; step < steps && !trouble; step++) {
-            const stop = paused()
-            if (stop) { why = stop; break }
+            if (paused()) break
             const at = start.plus(dir.scaled(step))
             trouble = await clearFace(at, dir, plan.height, keep, tally) || await advance(at.plus(dir), tally)
             if (bot.inventory.emptySlotCount() < FREE_SLOTS) await dropSpoil(dir.x, dir.z)
             job.progress(`leg ${leg + 1}/${plan.legs.length} step ${step + 1}/${steps}, dug ${tally.dug}`)
           }
+          why = paused() || why
           if (why !== 'finished') break
           if (trouble) tally.skipped.push([leg, trouble, ...Object.values(feet())])
           if (trouble === 'no tool') { why = trouble; break }
