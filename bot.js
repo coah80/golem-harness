@@ -2615,6 +2615,7 @@ require('./quarry')(app, bot, {
   jobs,
   builtAt,
   sealLeaks,
+  pillarUp,
   canSeeBlock,
   nudgeInto,
   equipFor: name => equipPickFor(name),
@@ -5278,21 +5279,19 @@ app.get('/climb', async (req, res) => {
   } catch (e) { try { bot.clearControlStates() } catch (_) {}; err(res, e) }
 })
 
-app.get('/pillar', async (req, res) => {
+async function pillarUp (height) {
+  let placed = 0
+  const y0 = Math.floor(bot.entity.position.y + 0.1)
+  const risen = () => Math.floor(bot.entity.position.y + 0.1) - y0
+  const bailedBefore = bailedAt
   try {
-    const height = Math.min(16, Math.max(1, parseInt(req.query.height || '3')))
-    const names = FILLER
-    let placed = 0
-    const y0 = Math.floor(bot.entity.position.y + 0.1)
-    const bailedBefore = bailedAt
     for (let i = 0; i < height; i++) {
-      if (bailedAt !== bailedBefore) return err(res, new Error(`ran home after ${placed} blocks`))
-      const yBefore = Math.floor(bot.entity.position.y + 0.1)
+      if (bailedAt !== bailedBefore) throw new Error(`ran home after ${placed} blocks`)
+      const before = risen()
       const below = bot.blockAt(bot.entity.position.offset(0, -0.1, 0).floored())
-      if (!below || below.boundingBox !== 'block') return ok(res, { placed, rose: yBefore - y0, stopped: 'no solid footing to build on' })
-      let it = null
-      for (const n of names) { it = bot.inventory.items().find(m => m.name === n); if (it) break }
-      if (!it) return ok(res, { placed, rose: yBefore - y0, stopped: 'out of pillar blocks (cobble/andesite/dirt)' })
+      if (!below || below.boundingBox !== 'block') return { placed, rose: before, stopped: 'no solid footing to build on' }
+      const it = FILLER.map(n => bot.inventory.items().find(m => m.name === n)).find(Boolean)
+      if (!it) return { placed, rose: before, stopped: 'out of pillar blocks (cobble/andesite/dirt)' }
       await bot.equip(it, 'hand')
       await bot.lookAt(below.position.offset(0.5, 1, 0.5), true)
       let rose = false
@@ -5302,12 +5301,17 @@ app.get('/pillar', async (req, res) => {
         try { await bot.placeBlock(below, new Vec3(0, 1, 0)) } catch (e) {}
         bot.setControlState('jump', false)
         await new Promise(r => setTimeout(r, 400))                       // settle
-        if (Math.floor(bot.entity.position.y + 0.1) > yBefore) { rose = true; placed++ }
+        if (risen() > before) { rose = true; placed++ }
       }
-      if (!rose) return ok(res, { placed, rose: Math.floor(bot.entity.position.y + 0.1) - y0, stopped: 'placement would not take (ceiling? cell blocked?)' })
+      if (!rose) return { placed, rose: risen(), stopped: 'placement would not take (ceiling? cell blocked?)' }
     }
-    ok(res, { placed, rose: Math.floor(bot.entity.position.y + 0.1) - y0, y: Math.floor(bot.entity.position.y + 0.1) })
-  } catch (e) { try { bot.setControlState('jump', false) } catch (_) {} ; err(res, e) }
+    return { placed, rose: risen(), y: y0 + risen() }
+  } finally { bot.setControlState('jump', false) }
+}
+app.get('/pillar', async (req, res) => {
+  try {
+    ok(res, await pillarUp(Math.min(16, Math.max(1, parseInt(req.query.height || '3')))))
+  } catch (e) { err(res, e) }
 })
 
 // GET /listen?window=60 — what have I HEARD lately? Pull-only companion to the danger-tier hear

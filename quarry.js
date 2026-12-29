@@ -11,7 +11,7 @@ const PASSES = 4
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].map(side => new Vec3(...side))
 
 module.exports = (app, bot, tools) => {
-  const { ok, err, jobs, builtAt, sealLeaks, placeFiller, equipFor, nudgeInto, dropSpoil, canSeeBlock } = tools
+  const { ok, err, jobs, builtAt, sealLeaks, placeFiller, equipFor, nudgeInto, dropSpoil, pillarUp, canSeeBlock } = tools
   const solid = at => bot.blockAt(at)?.boundingBox === 'block'
   const wet = at => /lava|water/.test(bot.blockAt(at)?.name || '')
   const feet = () => bot.entity.position.offset(0, 0.2, 0).floored()
@@ -74,13 +74,39 @@ module.exports = (app, bot, tools) => {
     }
   }
 
-  async function reach (spot, within, height, keep, tally, job) {
-    if (feet().equals(spot)) return null
-    await Promise.race([bot.pathfinder.goto(new goals.GoalBlock(spot.x, spot.y, spot.z)), bot.waitForTicks(300)]).catch(() => {})
+  async function travel (goal) {
+    await Promise.race([bot.pathfinder.goto(goal), bot.waitForTicks(300)]).catch(() => {})
     bot.pathfinder.setGoal(null)
     bot.clearControlStates()
     await bot.waitForTicks(4)
-    const trouble = feet().y >= spot.y ? await burrow(spot, within, height, keep, tally, job) : 'too low to dig there'
+  }
+
+  async function climb (spot, job) {
+    const away = () => Math.hypot(feet().x - spot.x, feet().z - spot.z)
+    for (const range of [1, 4, 8, 12]) {
+      if (away() <= range) break
+      await travel(new goals.GoalNearXZ(spot.x, spot.z, range))
+    }
+    if (away() > 14) return `could not get under ${spot}`
+    while (feet().y < spot.y) {
+      if (job.cancelled) return 'cancelled'
+      const above = feet().offset(0, 2, 0)
+      if (solid(above)) {
+        if (builtAt(above) || SIDES.some(side => wet(above.plus(side)))) return `${bot.blockAt(above).name} overhead`
+        if (!await equipFor(bot.blockAt(above).name)) return 'no tool'
+        await bot.dig(bot.blockAt(above), true).catch(() => {})
+      }
+      const step = await pillarUp(1)
+      if (!step.rose) return step.stopped
+    }
+    return null
+  }
+
+  async function reach (spot, within, height, keep, tally, job) {
+    if (feet().equals(spot)) return null
+    await travel(new goals.GoalBlock(spot.x, spot.y, spot.z))
+    const stuck = feet().y < spot.y ? await climb(spot, job) : null
+    const trouble = stuck || await burrow(spot, within, height, keep, tally, job)
     return feet().equals(spot) ? null : `could not get to ${spot}: ${trouble}`
   }
 
