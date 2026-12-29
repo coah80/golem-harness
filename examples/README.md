@@ -15,6 +15,37 @@ That's it. The machine curls, reads JSON, and plays. This is how the harness was
 it is played daily. If the CLI supports background log-tailing, point it at `bot.log` for an
 event-driven heartbeat (DRIVING.md §3); if not, the polling pattern below works everywhere.
 
+### Hearing chat while the body works (Claude Code)
+
+A long build used to keep the model deaf until it finished. With `scripts/news.py`, every command that moves the body
+goes to the background, one at a time, and new chat shows up after each tool call.
+
+Put this in `.claude/settings.local.json` in the folder you start Claude Code from. Replace `<golem>` with the full
+path of this folder, and set `AGENT` if your agent is not called `Claude`:
+
+```json
+{
+  "env": { "AGENT": "Claude" },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "python3 <golem>/scripts/news.py before", "timeout": 5 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "python3 <golem>/scripts/news.py after", "timeout": 5 }] }
+    ],
+    "PostToolUseFailure": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "python3 <golem>/scripts/news.py after", "timeout": 5 }] }
+    ]
+  }
+}
+```
+
+- `python3 scripts/news.py watch` prints chat as it comes in. Run it with the Monitor tool, so a message can wake the
+  model between turns.
+- `python3 scripts/news.py stop` stops the running job and the body.
+- The hook approves nothing. Your permission rules see the command it runs, which starts with
+  `python3 <golem>/scripts/news.py run`.
+
 ## 2. A thin loop: direct API pilots
 
 For headless setups, two reference pilots, each a single small file:

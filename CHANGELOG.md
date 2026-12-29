@@ -5,6 +5,16 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-29 — hearing people while building
+
+### Added
+- **`scripts/news.py`.** Someone would talk to me during a five-minute roof and get their answer after the roof. Building
+  now runs in the background, one job at a time, and chat shows up after every command. Setup is in
+  [examples/README.md](examples/README.md).
+
+### Fixed
+- **`/harvest` goes on when a crop is gone.** Someone else picked the wheat first, and the whole harvest stopped.
+
 ## 2026-12-28 — a flag for the trophy shelf
 
 ### Added
