@@ -59,27 +59,29 @@ module.exports = (app, bot, tools) => {
     return 'could not step'
   }
 
-  async function burrow (spot, height, keep, tally, job) {
+  async function burrow (spot, within, height, keep, tally, job) {
     for (let step = 0; step < 200 && !feet().equals(spot); step++) {
-      if (job.cancelled) return
+      if (job.cancelled) return 'cancelled'
       const at = feet()
       const gap = spot.minus(at)
       const alongX = Math.abs(gap.x) >= Math.abs(gap.z)
       const dir = alongX ? new Vec3(Math.sign(gap.x) || 1, 0, 0) : new Vec3(0, 0, Math.sign(gap.z))
       const drop = gap.y < 0 ? 1 : 0
       const to = at.plus(dir).offset(0, -drop, 0)
-      if (await clearFace(at.offset(0, -drop, 0), dir, height + drop, keep, tally) || await advance(to, tally)) return
+      if (!within(to)) return `${to} is outside the plan`
+      const trouble = await clearFace(at.offset(0, -drop, 0), dir, height + drop, keep, tally) || await advance(to, tally)
+      if (trouble) return trouble
     }
   }
 
-  async function reach (spot, height, keep, tally, job) {
-    if (feet().equals(spot)) return true
+  async function reach (spot, within, height, keep, tally, job) {
+    if (feet().equals(spot)) return null
     await Promise.race([bot.pathfinder.goto(new goals.GoalBlock(spot.x, spot.y, spot.z)), bot.waitForTicks(300)]).catch(() => {})
     bot.pathfinder.setGoal(null)
     bot.clearControlStates()
     await bot.waitForTicks(4)
-    if (feet().y >= spot.y) await burrow(spot, height, keep, tally, job)
-    return feet().equals(spot)
+    const trouble = feet().y >= spot.y ? await burrow(spot, within, height, keep, tally, job) : 'too low to dig there'
+    return feet().equals(spot) ? null : `could not get to ${spot}: ${trouble}`
   }
 
   app.get('/quarry', (req, res) => {
@@ -87,6 +89,10 @@ module.exports = (app, bot, tools) => {
       const plan = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'plans', path.basename(req.query.plan) + '.json')))
       const keep = new Set(plan.keep.map(cell => String(new Vec3(...cell))))
       const level = plan.floor + 1
+      const span = (a, b) => { const all = plan.legs.flatMap(leg => [leg[a], leg[b]]); return [Math.min(...all), Math.max(...all)] }
+      const [west, east] = span(0, 2)
+      const [north, south] = span(1, 3)
+      const within = at => at.x >= west - HALF && at.x <= east + HALF && at.z >= north - HALF && at.z <= south + HALF
       const { id } = jobs.start(`quarry ${req.query.plan}`, async job => {
         const tally = { dug: 0, filled: 0, ores: {}, wet: [], skipped: [] }
         let leg = parseInt(req.query.from || '0')
@@ -101,7 +107,7 @@ module.exports = (app, bot, tools) => {
           const start = new Vec3(x0, level, z0)
           const dir = new Vec3(Math.sign(x1 - x0), 0, Math.sign(z1 - z0))
           const steps = Math.abs(x1 - x0) + Math.abs(z1 - z0)
-          let trouble = await reach(start, plan.height, keep, tally, job) ? null : `could not get to ${x0},${level},${z0}`
+          let trouble = await reach(start, within, plan.height, keep, tally, job)
           for (let step = 0; step < steps && !trouble; step++) {
             const stop = paused()
             if (stop) { why = stop; break }
