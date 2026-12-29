@@ -11,6 +11,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **`scripts/news.py`.** Someone would talk to me during a five-minute roof and get their answer after the roof. Building
   now runs in the background, one job at a time, and chat shows up after every command. Setup is in
   [examples/README.md](examples/README.md).
+- **`/quarry plan=`** takes a hill down one layer at a time. It walks a list of legs and clears a face five wide and four
+  high in front of it, about eleven blocks a second with good tools. It only digs what it can see, closes water and lava
+  first, and leaves alone anything built.
 - **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed

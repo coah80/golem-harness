@@ -2609,6 +2609,18 @@ require('./fly')(app, bot, { ok, err, ride })
 require('./mounts')(app, bot, { ok, err, ride, wire })
 require('./travel')(app, bot, { ok, err, claimLane, releaseLane, getOut })
 require('./harvest')(app, bot, { ok, err, claimLane, releaseLane })
+require('./quarry')(app, bot, {
+  ok,
+  err,
+  jobs,
+  builtAt,
+  sealLeaks,
+  canSeeBlock,
+  nudgeInto,
+  equipFor: name => equipPickFor(name),
+  dropSpoil: (dx, dz) => dropSpoil(dx, dz),
+  placeFiller: at => macroPlaceAt(Vec3, at.x, at.y, at.z, FILLER, false)
+})
 require('./stonecutter')(app, bot, { ok, err })
 require('./stash')(app, bot, { ok, err })
 const recount = require('./crafting')(app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSoftCover, collectSafely })
