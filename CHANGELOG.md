@@ -14,6 +14,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **`/quarry plan=`** takes a hill down one layer at a time. It walks a list of legs and clears a face five wide and four
   high in front of it, about eleven blocks a second with good tools. It only digs what it can see, closes water and lava
   first, and leaves alone anything built.
+- **`/core x= z= top= floor=`** takes down what `/quarry` leaves standing: it climbs a pillar beside a thin leftover, digs
+  everything in reach and sinks with it, so no bridges stay behind. Its first version dug one layer too many at the bottom
+  and left a pit under every tower. It stops at the floor now.
 - **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed

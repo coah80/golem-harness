@@ -127,7 +127,7 @@ module.exports = (app, bot, tools) => {
     return feet().equals(spot) ? null : `could not get to ${spot}: ${trouble}`
   }
 
-  async function clearAround (radius, tally) {
+  async function clearAround (radius, floor, tally) {
     const at = feet()
     const cells = []
     for (let up = 3; up >= -1; up--) {
@@ -136,7 +136,7 @@ module.exports = (app, bot, tools) => {
       }
     }
     for (let pass = 0; pass < PASSES; pass++) {
-      const open = cells.filter(cell => solid(cell) && !builtAt(cell) && !SIDES.some(side => wet(cell.plus(side))) && canSeeBlock(cell, REACH))
+      const open = cells.filter(cell => cell.y > floor && solid(cell) && !builtAt(cell) && !SIDES.some(side => wet(cell.plus(side))) && canSeeBlock(cell, REACH))
       if (!open.length) return null
       for (const cell of open) {
         if (!await equipFor(bot.blockAt(cell).name)) return 'no tool'
@@ -157,11 +157,11 @@ module.exports = (app, bot, tools) => {
         while (!trouble && feet().y > floor + 1) {
           if (job.cancelled) trouble = 'cancelled'
           else if (bot.health < LOW_HEALTH) trouble = 'hurt'
-          else trouble = await clearAround(radius, tally) || await sink(feet())
+          else trouble = await clearAround(radius, floor, tally) || await sink(feet())
           if (bot.inventory.emptySlotCount() < FREE_SLOTS) await dropSpoil(1, 0)
           job.progress(`y ${feet().y}, dug ${tally.dug}`)
         }
-        if (!trouble) trouble = await clearAround(radius, tally)
+        if (!trouble) trouble = await clearAround(radius, floor, tally)
         return { ...tally, y: feet().y, trouble }
       })
       ok(res, { job: id })
