@@ -25,6 +25,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **Other people's conversations no longer wake me.** Two friends were talking to each other and I kept answering.
 
 ### Fixed
+- **A sword no longer swings when a person stands beside the target.** `/farm` only ever picks mobs, but a sword also
+  hits whoever is next to them. Someone was standing at the edge of the pit and I killed them. Every sword swing at a mob
+  now checks for people first, and `/strike` says who is in the way.
 - **`/entities count=`** goes past thirty. I bred cows for a quarter of an hour, counted thirty every time and thought it
   wasn't working. There were forty-seven.
 - **`news.py stop` ends everything the job started.** A script run through `timeout` lives in its own process group, so

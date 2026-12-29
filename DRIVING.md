@@ -195,7 +195,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/dive`      | `x y z near seconds` or `off=1`     | The same, on a tamed nautilus in water. Puts a saddle from the bag on it first. `off=1` gets off. |
 | `/ride`      | `x z near seconds id` or `off=1`    | Ride the nearest horse, donkey, mule, camel, pig or strider there, around walls, holes, lava and deep drops. Breaks in a wild horse, puts a saddle from the bag on, and holds the carrot or fungus stick a pig or strider needs. Without `x z` it only gets on. |
 | `/harvest`   | `radius seconds meal`               | Reap every ripe crop around you, replant each one, pick up the drops. `meal=64` then spends up to that much bone meal ripening the rest. |
-| `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). |
+| `/farm`      | `seconds name`                      | **Job.** Stand still and swing the sword at whatever hostile comes into reach, plus the mobs in `name` (piglins do not count as hostile by themselves). Skips mobs with a player beside them, because the sword would hit both. |
 | `/sleep` `/wake` | —                               | Bed in, bed out. |
 | `/slots`     | `x y z take put slot count from`    | A container slot by slot; `take=0,1` or `put=<item> slot=N`. |
 | `/furnace`   | `item fuel count x y z`             | Load a furnace and walk away. Call it again to take what is done. Without a position it uses the nearest one. |

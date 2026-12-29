@@ -1717,9 +1717,8 @@ async function duelCreeper (creeper) {
       await bot.lookAt(creeper.position.offset(0, 1.2, 0), true)
       if (!closing && dist < 3.4 && Date.now() - swungAt > SWING_MS) {
         shield(false)
-        bot.attack(creeper)
+        if (swingAt(creeper)) swings++
         swungAt = Date.now()
-        swings++
       } else if (closing) shield(true)
       await bot.waitForTicks(1)
     }
@@ -1960,6 +1959,19 @@ const AGGRO_CONFIRMED = new Map()          // entityId -> {name, t} — fed by d
 let threatDebugUntil = 0                   // /threatdebug window: score players, narrate only
 let lastHit = { dmg: 0, t: 0 }             // last hit taken (size + when) — scales the disengage tripwire while FRESH
 const SPARED = new Set(['zombie_villager'])
+const SWEEP = { beside: 2.2, height: 2.5, reach: 4 }
+const inSweep = target => /_sword$/.test(bot.heldItem?.name || '') && Object.values(bot.players)
+  .map(p => p.entity)
+  .find(p => p && p !== target && p !== bot.entity &&
+    Math.hypot(p.position.x - target.position.x, p.position.z - target.position.z) < SWEEP.beside &&
+    Math.abs(p.position.y - target.position.y) < SWEEP.height &&
+    p.position.distanceTo(bot.entity.position) < SWEEP.reach)
+function swingAt (target) {
+  if (inSweep(target)) return false
+  bot.attack(target)
+  return true
+}
+
 function mobClass (e) {
   if (!e || !e.name) return 'other'
   if (SPARED.has(e.name)) return 'passive'
@@ -2336,7 +2348,7 @@ reflexes.unshift({
           await bot.waitForTicks(2)
           await bot.lookAt(t.e.position.offset(0, 1.2, 0), true)
           await bot.waitForTicks(2)
-          bot.attack(t.e)
+          swingAt(t.e)
           await new Promise(r => setTimeout(r, 400))
           guardUp()                                           // ...and comes right back up
         } catch (e) {}
@@ -3007,7 +3019,7 @@ app.get('/strike', async (req, res) => {
       await bot.lookAt(target.position.offset(0, 0.6, 0), true)
       await bot.waitForTicks(2)                    // the tick race: aim packet lands NEXT tick
       struckAt = target.position.clone()
-      bot.attack(target)
+      if (!swingAt(target)) return err(res, new Error(`${inSweep(target)?.username || 'a player'} is in the way of my sword`))
       swings++
       // watch for the despawn instead of guessing a delay (the 700ms check called a real kill a miss)
       for (let w = 0; w < 15 && !dead; w++) {
@@ -3070,8 +3082,7 @@ async function fenceFight (names, seconds, floor, it) {
       const dx = (en.position.x - eye.x) / flat, dz = (en.position.z - eye.z) / flat
       await bot.lookAt(en.position.offset(0, (en.height || 1.8) * 0.6, 0), true)
       if (since >= 13 && reach <= 2.95) {
-        bot.attack(en)
-        swings++
+        if (swingAt(en)) swings++
         since = 0
       }
       const retreat = since < 12 && reach < 3.4 && footing(-dx, -dz)
@@ -4198,12 +4209,11 @@ app.get('/farm', (req, res) => {
         const recharge = sword ? 13 : 5
         const targets = Object.values(bot.entities)
           .filter(e => (names.includes(e.name) || ['hostile', 'heavy', 'creeper'].includes(mobClass(e))) && bot.entity.position.distanceTo(e.position) < 5)
-          .map(e => ({ e, at: visiblePart(e, 3) })).filter(t => t.at)
+          .map(e => ({ e, at: visiblePart(e, 3) })).filter(t => t.at && !inSweep(t.e))
           .sort((a, b) => (b.e.name === 'creeper') - (a.e.name === 'creeper'))
         if (targets.length) {
           await bot.lookAt(targets[0].at, true)
-          bot.attack(targets[0].e)
-          swings++
+          if (swingAt(targets[0].e)) swings++
         }
         job.progress(`swings ${swings}, level ${bot.experience.level}`)
         await bot.waitForTicks(targets.length ? recharge : 4)
