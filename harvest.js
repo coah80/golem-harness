@@ -118,7 +118,12 @@ module.exports = (app, bot, { ok, err, claimLane, releaseLane }) => {
           if (growing(bot.blockAt(at))) skipped.add(`${at}`)
           continue
         }
-        const { seed } = CROPS[bot.blockAt(at).name]
+        const crop = CROPS[bot.blockAt(at).name]
+        if (!crop) {
+          skipped.add(`${at}`)
+          continue
+        }
+        const { seed } = crop
         await bot.dig(bot.blockAt(at), true)
         cut++
         if (await replant(at, seed)) sown++
