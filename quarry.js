@@ -75,6 +75,7 @@ module.exports = (app, bot, tools) => {
       if (job.cancelled) return 'cancelled'
       const at = feet()
       const gap = spot.minus(at)
+      if (gap.y > 0) return 'ended up below it'
       if (!gap.x && !gap.z) {
         const trouble = await sink(at)
         if (trouble) return trouble
