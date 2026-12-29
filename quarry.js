@@ -59,11 +59,27 @@ module.exports = (app, bot, tools) => {
     return 'could not step'
   }
 
+  async function sink (at) {
+    const below = at.offset(0, -1, 0)
+    if (solid(below)) {
+      if (builtAt(below) || SIDES.some(side => wet(below.plus(side)))) return `${bot.blockAt(below).name} underfoot`
+      if (!await equipFor(bot.blockAt(below).name)) return 'no tool'
+      await bot.dig(bot.blockAt(below), true).catch(() => {})
+    }
+    await bot.waitForTicks(8)
+    return feet().y < at.y ? null : 'could not dig down'
+  }
+
   async function burrow (spot, within, height, keep, tally, job) {
     for (let step = 0; step < 200 && !feet().equals(spot); step++) {
       if (job.cancelled) return 'cancelled'
       const at = feet()
       const gap = spot.minus(at)
+      if (!gap.x && !gap.z) {
+        const trouble = await sink(at)
+        if (trouble) return trouble
+        continue
+      }
       const alongX = Math.abs(gap.x) >= Math.abs(gap.z)
       const dir = alongX ? new Vec3(Math.sign(gap.x) || 1, 0, 0) : new Vec3(0, 0, Math.sign(gap.z))
       const drop = gap.y < 0 ? 1 : 0
