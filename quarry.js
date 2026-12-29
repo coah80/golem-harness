@@ -127,6 +127,47 @@ module.exports = (app, bot, tools) => {
     return feet().equals(spot) ? null : `could not get to ${spot}: ${trouble}`
   }
 
+  async function clearAround (radius, tally) {
+    const at = feet()
+    const cells = []
+    for (let up = 3; up >= -1; up--) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        for (let dz = -radius; dz <= radius; dz++) if (up >= 0 || dx || dz) cells.push(at.offset(dx, up, dz))
+      }
+    }
+    for (let pass = 0; pass < PASSES; pass++) {
+      const open = cells.filter(cell => solid(cell) && !builtAt(cell) && !SIDES.some(side => wet(cell.plus(side))) && canSeeBlock(cell, REACH))
+      if (!open.length) return null
+      for (const cell of open) {
+        if (!await equipFor(bot.blockAt(cell).name)) return 'no tool'
+        if (await bot.dig(bot.blockAt(cell), true).then(() => true, () => false)) tally.dug++
+      }
+    }
+    return null
+  }
+
+  app.get('/core', (req, res) => {
+    try {
+      const [x, z, top, floor] = ['x', 'z', 'top', 'floor'].map(key => Math.floor(Number(req.query[key])))
+      if (![x, z, top, floor].every(Number.isFinite)) return err(res, new Error('needs x, z, top and floor'))
+      const radius = Math.min(3, Number(req.query.radius || 3))
+      const { id } = jobs.start(`core ${x} ${z}`, async job => {
+        const tally = { dug: 0 }
+        let trouble = await climb(new Vec3(x, top + 1, z), job)
+        while (!trouble && feet().y > floor + 1) {
+          if (job.cancelled) trouble = 'cancelled'
+          else if (bot.health < LOW_HEALTH) trouble = 'hurt'
+          else trouble = await clearAround(radius, tally) || await sink(feet())
+          if (bot.inventory.emptySlotCount() < FREE_SLOTS) await dropSpoil(1, 0)
+          job.progress(`y ${feet().y}, dug ${tally.dug}`)
+        }
+        if (!trouble) trouble = await clearAround(radius, tally)
+        return { ...tally, y: feet().y, trouble }
+      })
+      ok(res, { job: id })
+    } catch (e) { err(res, e) }
+  })
+
   app.get('/quarry', (req, res) => {
     try {
       const plan = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'plans', path.basename(req.query.plan) + '.json')))
