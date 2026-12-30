@@ -5,6 +5,18 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-30 — keeping what it digs
+
+### Added
+- **`/quarry save=`.** It used to throw the dirt and stone on the ground so it could keep going, and all of it despawned.
+  A friend asked where the blocks were. With `save=8` it stops with `why: "full"` when eight slots are left, so a script
+  can carry the load home and start again from the leg in `leg`.
+
+### Fixed
+- **`/collect` goes to the nearest drop first and stops when the bag is full.** It took drops in the order they loaded and
+  zigzagged across the pit until time ran out. It picked up about 60% of what it dug before, and about 90% now, with a
+  sweep before each trip home.
+
 ## 2026-12-29 — hearing people while building
 
 ### Added

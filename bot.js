@@ -3497,8 +3497,10 @@ app.get('/collect', async (req, res) => {
     const drops = Object.values(bot.entities).filter(e => e.name === 'item' && e.position.distanceTo(here) <= radius)
     let got = 0
     if (digging) bot.pathfinder.setMovements(minerMoves)
-    for (const d of drops) {
-      if (over) break
+    const waiting = [...drops]
+    const reach = d => d.position.distanceTo(bot.entity.position)
+    while (waiting.length && !over && bot.inventory.emptySlotCount()) {
+      const d = waiting.splice(waiting.indexOf(waiting.reduce((a, b) => reach(a) <= reach(b) ? a : b)), 1)[0]
       if (!bot.entities[d.id]) continue
       const goal = new goals.GoalNear(d.position.x, d.position.y, d.position.z, digging ? 0.5 : 1)
       try { await bot.pathfinder.goto(goal) } catch {}

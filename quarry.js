@@ -173,6 +173,7 @@ module.exports = (app, bot, tools) => {
       const plan = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'plans', path.basename(req.query.plan) + '.json')))
       const keep = new Set(plan.keep.map(cell => String(new Vec3(...cell))))
       const level = plan.floor + 1
+      const saving = Number(req.query.save || 0)
       const span = (a, b) => { const all = plan.legs.flatMap(leg => [leg[a], leg[b]]); return [Math.min(...all), Math.max(...all)] }
       const [west, east] = span(0, 2)
       const [north, south] = span(1, 3)
@@ -181,7 +182,9 @@ module.exports = (app, bot, tools) => {
         const tally = { dug: 0, filled: 0, ores: {}, wet: [], skipped: [] }
         let leg = parseInt(req.query.from || '0')
         let why = 'finished'
+        let full = false
         const paused = () => {
+          if (full) return 'full'
           if (job.cancelled) return 'cancelled'
           if (bot.health < LOW_HEALTH) return 'hurt'
           return null
@@ -198,7 +201,10 @@ module.exports = (app, bot, tools) => {
             if (paused()) break
             const at = start.plus(dir.scaled(step))
             trouble = await clearFace(at, dir, plan.height, keep, tally) || await advance(at.plus(dir), tally)
-            if (bot.inventory.emptySlotCount() < FREE_SLOTS) await dropSpoil(dir.x, dir.z)
+            if (bot.inventory.emptySlotCount() < Math.max(FREE_SLOTS, saving)) {
+              if (saving) { full = true; break }
+              await dropSpoil(dir.x, dir.z)
+            }
             job.progress(`leg ${leg + 1}/${plan.legs.length} step ${step + 1}/${steps}, dug ${tally.dug}`)
           }
           why = paused() || why
