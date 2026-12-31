@@ -3845,7 +3845,7 @@ app.get('/chest', async (req, res) => {
     if (!cb) return err(res, new Error('no chest within 12'))
     await bot.pathfinder.goto(new goals.GoalNear(cb.position.x, cb.position.y, cb.position.z, 2))
     const chest = await bot.openContainer(cb)
-    const items = chest.containerItems().map(i => ({ name: i.name, count: i.count }))
+    const items = chest.containerItems().map(i => ({ name: i.name, count: i.count, ...traits(i) }))
     chest.close()
     ok(res, { at: round(cb.position), items })
   } catch (e) { err(res, e) }

@@ -15,6 +15,7 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
   works.
 
 ### Fixed
+- **`/chest` lists enchantments and durability,** the way `/inventory` does.
 - **The wall check looks the whole way.** It only tested the first block of the line, so a sword or bow could still go for
   something behind a wall further off.
 - **`/shoot` hits things high above.** The bow never tipped past 45 degrees, so anything steeper was a sure miss.
