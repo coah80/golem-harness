@@ -9,7 +9,7 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
 ### Added
 - **The `bail` reflex watches for the void.** It only looked at health, and by the time the void hurts there are about two
-  seconds left. Now it runs `HOME_COMMAND` as soon as the body is below the End's islands. Not yet proven by a real fall.
+  seconds left. Now it runs `HOME_COMMAND` as soon as the body is below the End's islands.
 
 - **`/throw item= x= y= z=`** throws at a spot, for putting an ender pearl through an end gateway. `at=<creature>` still
   works.
