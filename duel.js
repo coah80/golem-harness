@@ -9,7 +9,7 @@ const USING_ITEM = 1
 const HAND_STATE = 8
 
 module.exports = (app, bot, tools) => {
-  const { ok, err, inView, bestSword, mayHit, claimLane, releaseLane, safeStop, goals, drawAndLoose } = tools
+  const { ok, err, inView, bestSword, mayHit, claimLane, releaseLane, safeStop, goals, drawAndLoose, swingAt } = tools
 
   const itemNamed = pattern => bot.inventory.items().find(item => pattern.test(item.name))
   const label = foe => foe.username || foe.name
@@ -111,8 +111,7 @@ module.exports = (app, bot, tools) => {
         const axe = isBlocking(foe) && itemNamed(/_axe$/)
         if (axe && reach <= REACH) {
           await bot.equip(axe, 'hand')
-          bot.attack(foe)
-          tally.shieldsBroken++; tally.swings++
+          if (swingAt(foe)) { tally.shieldsBroken++; tally.swings++ }
           await bot.equip(sword, 'hand')
           since = 0
           continue
@@ -123,8 +122,7 @@ module.exports = (app, bot, tools) => {
         const ready = charge >= HALF_CHARGED && reach <= REACH
         const sprinting = bot.getControlState('sprint')
         const waitForFall = opened && !me.onGround && !falling
-        if (ready && !waitForFall) {
-          bot.attack(foe)
+        if (ready && !waitForFall && swingAt(foe)) {
           tally.swings++
           if (falling && !sprinting) tally.crits++
           else if (sprinting) tally.sprintHits++

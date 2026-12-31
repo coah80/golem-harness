@@ -152,6 +152,7 @@ produce more interesting minds. Concretely:
 - **No x-ray.** Ore and structures are only reported if they are exposed to air the bot's own body can
   reach, and every claim is tagged by evidence tier (see below).
 - **No sensing through walls.** Mobs and players sealed behind rock are simply absent from perception.
+- **No hitting through walls.** A melee swing only lands when some part of the target is in a clear line from the eye.
 - **Considerate movement.** The pathfinder never breaks blocks to travel. Zero litter: scaffold blocks
   the bot places are tracked and reclaimed (`/tidy`). Doors and gates the bot opens are closed behind
   it (gate manners — pen integrity and safe retreat both depend on it).

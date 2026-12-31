@@ -1973,8 +1973,9 @@ const inSweep = target => /_sword$/.test(bot.heldItem?.name || '') && Object.val
     Math.hypot(p.position.x - target.position.x, p.position.z - target.position.z) < SWEEP.beside &&
     Math.abs(p.position.y - target.position.y) < SWEEP.height &&
     p.position.distanceTo(bot.entity.position) < SWEEP.reach)
+const ARM_REACH = 3.3
 function swingAt (target) {
-  if (inSweep(target)) return false
+  if (inSweep(target) || !visiblePart(target, ARM_REACH)) return false
   bot.attack(target)
   return true
 }
@@ -3026,7 +3027,7 @@ app.get('/strike', async (req, res) => {
       await bot.lookAt(target.position.offset(0, 0.6, 0), true)
       await bot.waitForTicks(2)                    // the tick race: aim packet lands NEXT tick
       struckAt = target.position.clone()
-      if (!swingAt(target)) return err(res, new Error(`${inSweep(target)?.username || 'a player'} is in the way of my sword`))
+      if (!swingAt(target)) return err(res, new Error(`${inSweep(target)?.username || 'a block'} is in the way of my sword`))
       swings++
       // watch for the despawn instead of guessing a delay (the 700ms check called a real kill a miss)
       for (let w = 0; w < 15 && !dead; w++) {
@@ -3042,7 +3043,7 @@ app.get('/strike', async (req, res) => {
 })
 
 const mayHit = foe => !(foe.type === 'player' || Object.values(bot.players || {}).some(p => p.entity === foe)) || startedIt(foe.username) || atWarWith(foe.username)
-const swordFight = require('./duel')(app, bot, { ok, err, inView, bestSword, mayHit, claimLane, releaseLane, safeStop, goals, drawAndLoose })
+const swordFight = require('./duel')(app, bot, { ok, err, inView, bestSword, mayHit, claimLane, releaseLane, safeStop, goals, drawAndLoose, swingAt })
 
 async function fenceFight (names, seconds, floor, it) {
   const Vec3 = require('vec3').Vec3
@@ -3087,9 +3088,9 @@ async function fenceFight (names, seconds, floor, it) {
       const reach = near.distanceTo(eye)
       const flat = Math.hypot(en.position.x - eye.x, en.position.z - eye.z) || 1
       const dx = (en.position.x - eye.x) / flat, dz = (en.position.z - eye.z) / flat
-      await bot.lookAt(en.position.offset(0, (en.height || 1.8) * 0.6, 0), true)
-      if (since >= 13 && reach <= 2.95) {
-        if (swingAt(en)) swings++
+      await bot.lookAt(visiblePart(en, ARM_REACH) || en.position.offset(0, (en.height || 1.8) * 0.6, 0), true)
+      if (since >= 13 && reach <= 2.95 && swingAt(en)) {
+        swings++
         since = 0
       }
       const retreat = since < 12 && reach < 3.4 && footing(-dx, -dz)
