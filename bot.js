@@ -6394,6 +6394,23 @@ app.get('/brew', async (req, res) => {
   } catch (e) { err(res, e) } finally { bot._client.off('craft_progress_bar', onGauge); if (stand) stand.close() }
 })
 
+const THROWN = { speed: 1.5, drag: 0.99, gravity: 0.03 }
+function heightWhenAt (flat, pitch) {
+  let along = 0, up = 0, forward = THROWN.speed * Math.cos(pitch), climb = THROWN.speed * Math.sin(pitch)
+  for (let tick = 0; tick < 400; tick++) {
+    if (along + forward >= flat) return up + climb * (flat - along) / forward
+    along += forward; up += climb
+    forward *= THROWN.drag; climb = climb * THROWN.drag - THROWN.gravity
+  }
+  return -Infinity
+}
+function pitchToReach (flat, rise) {
+  for (let degrees = -89; degrees <= 60; degrees += 0.1) {
+    const pitch = degrees * Math.PI / 180
+    if (heightWhenAt(flat, pitch) >= rise) return pitch
+  }
+  return null
+}
 app.get('/throw', async (req, res) => {
   try {
     if (!ready) return err(res, new Error('not ready'))
@@ -6406,7 +6423,13 @@ app.get('/throw', async (req, res) => {
     await bot.equip(item, 'hand')
     const target = spotted ? new (require('vec3').Vec3)(...point) : creature.position
     const away = target.distanceTo(bot.entity.position)
-    await bot.lookAt(target.offset(0, spotted ? away * away * 0.0067 : 0.4 + away * away * 0.03, 0), true)
+    if (spotted) {
+      const hand = bot.entity.position.offset(0, 1.52, 0)
+      const dx = target.x - hand.x, dz = target.z - hand.z
+      const pitch = pitchToReach(Math.hypot(dx, dz), target.y - hand.y)
+      if (pitch === null) return err(res, new Error(`too far: a throw from here falls short of that spot (${Math.round(away)} blocks away)`))
+      await bot.look(Math.atan2(-dx, -dz), pitch, true)
+    } else await bot.lookAt(target.offset(0, 0.4 + away * away * 0.03, 0), true)
     await bot.waitForTicks(2)
     bot.activateItem()
     ok(res, { threw: item.name, at: spotted ? point : req.query.at, away: Math.round(away * 10) / 10 })

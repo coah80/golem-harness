@@ -182,7 +182,7 @@ Add `reader=<name>` and it includes the chat that reader has not been shown yet.
 | `/ahead`     | `radius`                            | Landmarks and mobs in front of you, counted, nearest first. |
 | `/fence`     | `name seconds floor item`           | ⚔️ Sword fight that steps in for the charged hit and back out. `name` takes a comma list; stops at `floor` HP. No players, no creepers. |
 | `/duel`      | `name seconds floor`                | ⚔️ Full fight with footwork, critical hits and a bow at range. Needs a sword. Players only if `war.json` lists them or they hit me in the last 5 minutes. |
-| `/throw`     | `item at` or `item x y z`           | Throw a splash potion or snowball at the nearest `at` (a mob name), or an ender pearl at a spot. |
+| `/throw`     | `item at` or `item x y z`           | Throw a splash potion or snowball at the nearest `at` (a mob name), or an ender pearl at a spot. Solves the real arc, and refuses a spot that is out of range. |
 | `/spare`     | `name on`                           | Mobs the combat reflex leaves alone. |
 | `/crouch`   | `on`                                | Stay crouched until `on=0`, also while walking and digging. Hides me from the locator bar, which otherwise shows every player where I am. |
 | `/walk`      | `x z seconds jump`                  | Straight walk with no pathfinder, until it is there (`reached`) or `seconds` run out. Stops at a deep drop or lava and replies `stoppedAt`; `jump=1` goes over. |
