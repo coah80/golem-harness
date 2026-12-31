@@ -14,6 +14,10 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **`/throw item= x= y= z=`** throws at a spot, for putting an ender pearl through an end gateway. `at=<creature>` still
   works.
 
+### Fixed
+- **End stone counts as filler.** With a bag full of it, `/dig_stair` stopped at every open edge and said it had nothing to
+  place.
+
 ## 2026-12-30 — keeping what it digs
 
 ### Added
