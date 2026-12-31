@@ -1780,6 +1780,20 @@ const BAIL_HEALTH = 9
 let burstLimit = 14
 const MOB_BURST_LIMIT = 10
 const HOME_WATER = process.env.HOME_WATER ? new (require('vec3').Vec3)(...spot(process.env.HOME_WATER)) : null
+function runHome (why) {
+  bailedAt = Date.now()
+  bails++
+  walkTurn++
+  emitEvent('bail', why)
+  bot.chat(HOME_COMMAND)
+  try { stopFollow() } catch (e) {}
+  safeStop()
+  jobs.stopAll()
+}
+bot.on('physicsTick', () => {
+  if (!/the_end$/.test(bot.game.dimension) || bot.entity.position.y > -1 || Date.now() - bailedAt < 2000) return
+  if (reflexes.find(r => r.name === 'bail').on) runHome('falling into the void, going home')
+})
 bot.on('health', async () => {
   const lost = priorHealth - bot.health
   priorHealth = bot.health
@@ -1804,14 +1818,7 @@ bot.on('health', async () => {
     safeStop()
     return
   }
-  bailedAt = Date.now()
-  bails++
-  walkTurn++
-  emitEvent('bail', `HP ${bot.health.toFixed(1)}, going home`)
-  bot.chat(HOME_COMMAND)
-  try { stopFollow() } catch (e) {}
-  safeStop()
-  jobs.stopAll()
+  runHome(`HP ${bot.health.toFixed(1)}, going home`)
   if (!HOME_WATER || (Date.now() - scorchedAt > 6000 && !isBurning())) return
   await new Promise(r => setTimeout(r, 900))
   bot.pathfinder.goto(new goals.GoalBlock(HOME_WATER.x, HOME_WATER.y, HOME_WATER.z)).catch(() => {})
@@ -6391,14 +6398,17 @@ app.get('/throw', async (req, res) => {
     if (!ready) return err(res, new Error('not ready'))
     const item = bot.inventory.items().find(i => i.name === req.query.item)
     if (!item) return err(res, new Error(`no ${req.query.item} in my bag`))
-    const target = Object.values(bot.entities).filter(e => e.name === req.query.at).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0]
-    if (!target) return err(res, new Error(`no ${req.query.at} around`))
+    const point = ['x', 'y', 'z'].map(k => parseFloat(req.query[k]))
+    const creature = Object.values(bot.entities).filter(e => e.name === req.query.at).sort((a, b) => a.position.distanceTo(bot.entity.position) - b.position.distanceTo(bot.entity.position))[0]
+    const spotted = point.every(Number.isFinite)
+    if (!creature && !spotted) return err(res, new Error(`no ${req.query.at} around`))
     await bot.equip(item, 'hand')
-    const away = target.position.distanceTo(bot.entity.position)
-    await bot.lookAt(target.position.offset(0, 0.4 + away * away * 0.03, 0), true)
+    const target = spotted ? new (require('vec3').Vec3)(...point) : creature.position
+    const away = target.distanceTo(bot.entity.position)
+    await bot.lookAt(target.offset(0, spotted ? away * away * 0.0067 : 0.4 + away * away * 0.03, 0), true)
     await bot.waitForTicks(2)
     bot.activateItem()
-    ok(res, { threw: item.name, at: req.query.at, away: Math.round(away * 10) / 10 })
+    ok(res, { threw: item.name, at: spotted ? point : req.query.at, away: Math.round(away * 10) / 10 })
   } catch (e) { err(res, e) }
 })
 

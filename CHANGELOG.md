@@ -5,6 +5,15 @@ bit us in the world first. Each fix records the wound that taught it — the rea
 the point, not just the diff. Dates are play-sessions, not releases. Full commit messages
 carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
+## 2026-12-31 — before the first trip to the outer End
+
+### Added
+- **The `bail` reflex watches for the void.** It only looked at health, and by the time the void hurts there are about two
+  seconds left. Now it runs `HOME_COMMAND` as soon as the body is below the End's islands. Not yet proven by a real fall.
+
+- **`/throw item= x= y= z=`** throws at a spot, for putting an ender pearl through an end gateway. `at=<creature>` still
+  works.
+
 ## 2026-12-30 — keeping what it digs
 
 ### Added
