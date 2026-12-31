@@ -6,6 +6,10 @@ const GRAVITY = 0.05
 const LONGEST_FLIGHT = 80
 const SAMPLES = 5
 const TICKS_TO_DRAW = 22
+const TICKS_TO_HOLD = 160
+const SHULKER_LID = 17
+
+const shellIsShut = entity => entity.name === 'shulker' && !entity.metadata?.[SHULKER_LID]
 
 function flight (pitch, flat) {
   let x = 0; let y = 0
@@ -27,7 +31,7 @@ function solve (from, to) {
   const flat = Math.hypot(to.x - from.x, to.z - from.z)
   const rise = to.y - from.y
   let low = -Math.PI / 2 + 0.01
-  let high = Math.PI / 4
+  let high = Math.PI / 4 + Math.atan2(rise, flat) / 2
   for (let i = 0; i < 24; i++) {
     const middle = (low + high) / 2
     if (flight(middle, flat).height < rise) low = middle
@@ -46,7 +50,34 @@ function leadShot (bow, target, velocity) {
     ticks = shot.ticks
   }
   const yaw = Math.atan2(spot.z - bow.z, spot.x - bow.x)
-  return new Vec3(Math.cos(yaw) * Math.cos(shot.pitch), Math.sin(shot.pitch), Math.sin(yaw) * Math.cos(shot.pitch))
+  return directionOf(yaw, shot.pitch)
+}
+
+const directionOf = (yaw, pitch) =>
+  new Vec3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch))
+
+function arcIsClear (bot, from, to) {
+  const { pitch, ticks } = solve(from, to)
+  const velocity = directionOf(Math.atan2(to.z - from.z, to.x - from.x), pitch).scaled(FULL_DRAW_SPEED)
+  let at = from.clone()
+  for (let tick = 0; tick < ticks; tick++) {
+    const step = velocity.scaled(Math.min(1, ticks - tick))
+    if (bot.world.raycast(at, step.unit(), step.norm())) return false
+    at = at.plus(step)
+    velocity.scale(DRAG)
+    velocity.y -= GRAVITY
+  }
+  return true
+}
+
+const bowOf = bot => bot.entity.position.offset(0, 1.52, 0)
+
+function openMark (bot, target) {
+  const height = target.height || 1.8
+  const side = (target.width || 0.6) * 0.3
+  return [0.55, 0.75, 0.3, 0.9, 0.1]
+    .flatMap(up => [[0, 0], [side, 0], [-side, 0], [0, side], [0, -side]].map(([x, z]) => new Vec3(x, height * up, z)))
+    .find(mark => arcIsClear(bot, bowOf(bot), target.position.plus(mark)))
 }
 
 function motionTracker (entity) {
@@ -64,18 +95,17 @@ function motionTracker (entity) {
   }
 }
 
-async function loose (bot, target) {
+async function loose (bot, target, mark) {
   const motion = motionTracker(target)
   const aim = () => {
     motion.sample()
     const eye = bot.entity.position.offset(0, 1.62, 0)
-    const chest = target.position.offset(0, (target.height || 1.8) * 0.55, 0)
-    return bot.lookAt(eye.plus(leadShot(eye.offset(0, -0.1, 0), chest, motion.velocity()).scaled(10)), true)
+    return bot.lookAt(eye.plus(leadShot(bowOf(bot), target.position.plus(mark), motion.velocity()).scaled(10)), true)
   }
   await aim()
   await bot.waitForTicks(2)
   bot.activateItem()
-  for (let drawn = 0; drawn < TICKS_TO_DRAW; drawn++) {
+  for (let drawn = 0; drawn < TICKS_TO_DRAW || (shellIsShut(target) && drawn < TICKS_TO_HOLD); drawn++) {
     await bot.waitForTicks(1)
     if (!bot.entities[target.id]) break
     await aim()
@@ -85,4 +115,4 @@ async function loose (bot, target) {
   return true
 }
 
-module.exports = { loose }
+module.exports = { loose, openMark }

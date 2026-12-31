@@ -29,7 +29,7 @@ const session = versions.open({ host: HOST, port: PORT, version: VERSION })
 
 const mineflayer = require('mineflayer')
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
-const { loose } = require('./archery')
+const { loose, openMark } = require('./archery')
 const lavaEdges = require('./lava')
 const batFireballs = require('./fireballs')
 const plainStepCost = Movements.prototype.exclusionStep
@@ -1950,17 +1950,19 @@ function bestBow () {
   return bot.inventory.items().filter(i => i.name === 'bow')
     .sort((a, b) => power(b) - power(a) || (b.enchants || []).length - (a.enchants || []).length)[0]
 }
+const BOW_SIGHT = 64
 async function drawAndLoose (target) {
   const bow = bestBow()
   if (!bow || !bot.inventory.items().some(i => i.name === 'arrow')) return false
   // NO LOS, NO LOOSE (07-17, ten arrows into a wall: a skeleton in a sealed neighbor pocket was
   // PERCEPTIBLE by connected air — fair for awareness, like hearing — but the reflex treated
   // "perceptible" as "shootable". A firing solution needs an actual clear eye-ray.)
-  if (!losClear(bot.entity.position.offset(0, 1.62, 0), target.position.offset(0, 1.0, 0))) return false
+  const mark = openMark(bot, target)
+  if (!mark) return false
   const alreadyHeld = bot.heldItem && bot.heldItem.slot === bow.slot
   await bot.equip(bow, 'hand')
   if (!alreadyHeld) await bot.waitForTicks(4)
-  return loose(bot, target)
+  return loose(bot, target, mark)
 }
 const AGGRO_CONFIRMED = new Map()          // entityId -> {name, t} — fed by damage attribution
 let threatDebugUntil = 0                   // /threatdebug window: score players, narrate only
@@ -2883,7 +2885,11 @@ function losClear(from, to) {
 }
 function sightline (from, to) {
   const ray = to.minus(from)
-  return !bot.world.raycast(from, ray.normalize(), ray.norm())
+  return !bot.world.raycast(from, ray.unit(), ray.norm())
+}
+function couldSee (en) {
+  const beside = en.position.distanceTo(bot.entity.position) <= 8
+  return (beside || inFront(en.position.offset(-0.5, 0, -0.5))) && (inView(en) || !!visiblePart(en, BOW_SIGHT))
 }
 function visiblePart (en, reach) {
   const eye = bot.entity.position.offset(0, 1.62, 0)
@@ -3179,19 +3185,24 @@ app.get('/shoot', async (req, res) => {
       const here = bot.entity.position
       const target = Object.values(bot.entities)
         .filter(en => en !== bot.entity && en.position && [en.name, en.displayName, en.username].includes(ename) && en.position.distanceTo(here) <= 70)
-        .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))[0]
-      if (!target) { outcome = shots.length ? 'no-target' : null; if (!shots.length) return err(res, new Error(`no ${ename} within 70`)); break }
+        .sort((a, b) => a.position.distanceTo(here) - b.position.distanceTo(here))
+        .find(en => couldSee(en) && openMark(bot, en))
+      if (!target) { outcome = shots.length ? 'no-target' : null; if (!shots.length) return err(res, new Error(`no ${ename} in front of you that an arrow can reach`)); break }
       if (!mayHit(target)) {
         return err(res, new Error('refusing: only a player in war.json or one who hit me in the last 5 minutes gets shot at'))
       }
       const dist = target.position.distanceTo(here)
-      if (!await drawAndLoose(target)) { outcome = 'no line of sight'; break }
+      let hit = false
+      const flinch = hurt => { if (hurt.id === target.id) hit = true }
+      bot.on('entityHurt', flinch)
+      if (!await drawAndLoose(target)) { bot.off('entityHurt', flinch); outcome = 'no line of sight'; break }
       let dead = false
       for (let w = 0; w < (req.query.rapid ? 1 : 20) && !dead; w++) {
         await new Promise(r => setTimeout(r, 100))
         dead = !bot.entities[target.id] || (target.health !== undefined && target.health <= 0)
       }
-      shots.push({ dist: +dist.toFixed(1), killed: dead })
+      bot.off('entityHurt', flinch)
+      shots.push({ at: target.position.floored(), dist: +dist.toFixed(1), hit, killed: dead })
       if (dead) { outcome = 'dead'; break }
       const prev = shots[shots.length - 2]
       if (!req.query.rapid && prev && Math.abs(prev.dist - dist) < 0.6) { outcome = 'no-progress'; break }
@@ -3231,7 +3242,7 @@ function senses (radius) {
   const fill = airFlood({ radius: Math.min(radius + 4, 34), cap: 15000 })
   return en => {
     const dist = en.position.distanceTo(here)
-    if ((dist <= 8 || inFront(en.position.offset(-0.5, 0, -0.5))) && inView(en)) return true
+    if (couldSee(en)) return true
     return en.name !== 'item' && dist <= HEARING && entityPerceptible(en, fill)
   }
 }

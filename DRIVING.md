@@ -158,7 +158,7 @@ the ready-made scripts for wood, mining, caves, camping and plans.
 | `/eat`       | —                                   | Eat from inventory. Fails silently if a job owns the hand — eat between jobs. |
 | `/fish`      | `count x y z`                       | **Job.** Cast the rod (`count` ≤32); `x y z` aims at seen WATER, omit for current facing. Catches named by pocket-diff, emitted as events. |
 | `/strike`    | `name id item`                        | ⚔️ One deliberate charged melee swing. Approaches. Refuses creeper-melee, and players unless that player (by username) hit me in the last 5 minutes. |
-| `/shoot`     | `name`                              | ⚔️ Bow: full charge, loose. No approach, LOS ≤70, leads a moving target. Same player rule as `/duel`; creepers allowed. |
+| `/shoot`     | `name`                              | ⚔️ Bow: full charge, loose. No approach. Picks the nearest one in front of you that you can see, up to 64 blocks, so `/lookat` first. Leads a moving target, shoots steeply up, and holds the draw until a shulker opens. `hit` tells you whether the arrow landed. Same player rule as `/duel`; creepers allowed. |
 | `/guard`     | `on`                                | ⚔️ Raise/lower the offhand shield (manual posture; the reflex manages it in fights). |
 | `/brace`     | `sec`                               | ⚔️ Pilot-hold (cap 30s): legs answer no reflex but true survival (creeper fuse, HP-critical, drowning). For deliberate moments; `/stop` releases early. |
 | `/gesture`   | `name at`                           | nod / shake / wave / point?at=x,y,z — nonverbal co-op presence. |

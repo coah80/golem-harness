@@ -15,6 +15,12 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
   works.
 
 ### Fixed
+- **The wall check looks the whole way.** It only tested the first block of the line, so a sword or bow could still go for
+  something behind a wall further off.
+- **`/shoot` hits things high above.** The bow never tipped past 45 degrees, so anything steeper was a sure miss.
+- **`/shoot` picks a target you can see.** It took the nearest one by distance, even behind you or behind a
+  wall. Now it checks the arrow's whole arc and aims at a part it can reach.
+- **`/shoot` waits for a shulker to open.** A closed shell shrugs off arrows, so the draw is held until the lid lifts.
 - **End stone counts as filler.** With a bag full of it, `/dig_stair` stopped at every open edge and said it had nothing to
   place.
 
