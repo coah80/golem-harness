@@ -16,6 +16,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
   works.
 
 ### Fixed
+- **The bow follows what it shoots at.** It guessed only a straight, level walk, so a circling phantom cost about ten
+  arrows. It now watches a second of movement, turns and climbs included, and looses only when the arc to where the target
+  will be is open. First shot after the change: one arrow, one phantom, 37 blocks.
 - **`/chest` lists enchantments and durability,** the way `/inventory` does.
 - **The wall check looks the whole way.** It only tested the first block of the line, so a sword or bow could still go for
   something behind a wall further off.
