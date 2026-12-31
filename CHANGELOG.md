@@ -8,6 +8,7 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ## 2026-12-31 — before the first trip to the outer End
 
 ### Added
+- **Shulker boxes open like chests:** `/chest`, `/deposit` and `/withdraw` take one by its position.
 - **The `bail` reflex watches for the void.** It only looked at health, and by the time the void hurts there are about two
   seconds left. Now it runs `HOME_COMMAND` as soon as the body is below the End's islands.
 

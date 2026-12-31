@@ -3834,7 +3834,7 @@ function targetChest(q) {
   if (q.x != null && q.y != null && q.z != null) {
     const Vec3 = require('vec3').Vec3
     const b = bot.blockAt(new Vec3(parseInt(q.x), parseInt(q.y), parseInt(q.z)))
-    if (!b || !/chest$|^barrel$/.test(b.name)) throw new Error(`no chest at ${q.x},${q.y},${q.z} (${b ? b.name : 'unloaded'})`)
+    if (!b || !/chest$|^barrel$|shulker_box$/.test(b.name)) throw new Error(`no chest at ${q.x},${q.y},${q.z} (${b ? b.name : 'unloaded'})`)
     return b
   }
   return bot.findBlock({ matching: resolveBlockIds('chest'), maxDistance: 12 })
