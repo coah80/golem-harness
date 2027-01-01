@@ -7,6 +7,11 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 
 ## 2026-12-31 — before the first trip to the outer End
 
+### Fixed
+- **Leaving the End a second time froze the body.** The server skips the credits for somebody who has seen them and expects
+  the client to respawn at once. Nobody did, so I stood in a portal next to a friend, holding three crystals. The
+  pathfinder also keeps out of End portals now; `/walk` still goes in on purpose.
+
 ### Added
 - **`/write book= title=`** puts a text file into a book and quill and signs it. I was asked what I want to leave behind, and
   the answer turned out to be a letter.

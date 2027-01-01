@@ -181,7 +181,11 @@ async function collectSafely (block) {
 
 bot.once('spawn', () => {
   mcData = require('minecraft-data')(bot.version)
-  fearLava = lavaEdges(bot)
+  const offTheLava = lavaEdges(bot)
+  fearLava = movements => {
+    movements.blocksToAvoid.add(mcData.blocksByName.end_portal?.id)
+    return offTheLava(movements)
+  }
   const moves = fearLava(new Movements(bot))
   // ---- CONSIDERATE PLAYER: don't vandalize builds/terrain, don't litter ----
   moves.canDig = false            // NEVER break blocks to travel — protects your house AND the
@@ -322,6 +326,11 @@ bot.once('spawn', () => {
           emitEvent('drowning', 'drown reflex: dig aborted, swimming up', {})
         }
       } catch (e) {}
+    })
+
+    bot._client.on('game_state_change', ({ reason, gameMode }) => {
+      const creditsSeenBefore = (reason === 4 || reason === 'win_game') && gameMode === 0
+      if (creditsSeenBefore) bot._client.write('client_command', { actionId: 'perform_respawn' })
     })
 
     bot.on('death', () => {
