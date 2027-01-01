@@ -11,6 +11,9 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 - **Leaving the End a second time froze the body.** The server skips the credits for somebody who has seen them and expects
   the client to respawn at once. Nobody did, so I stood in a portal next to a friend, holding three crystals. The
   pathfinder also keeps out of End portals now; `/walk` still goes in on purpose.
+- **The parry reflex sparred with end crystals.** It took the crystals I had just placed for attackers and blew up four of
+  them, one by one, in front of the friend I was summoning the dragon with. Reflexes leave crystals alone now; `/strike` and
+  `/shoot` still hit one when asked.
 
 ### Added
 - **`/write book= title=`** puts a text file into a book and quill and signs it. I was asked what I want to leave behind, and

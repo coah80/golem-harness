@@ -1976,7 +1976,7 @@ async function drawAndLoose (target) {
 const AGGRO_CONFIRMED = new Map()          // entityId -> {name, t} — fed by damage attribution
 let threatDebugUntil = 0                   // /threatdebug window: score players, narrate only
 let lastHit = { dmg: 0, t: 0 }             // last hit taken (size + when) — scales the disengage tripwire while FRESH
-const SPARED = new Set(['zombie_villager'])
+const SPARED = new Set(['zombie_villager', 'end_crystal'])
 const SWEEP = { beside: 2.2, height: 2.5, reach: 4 }
 const inSweep = target => /_sword$/.test(bot.heldItem?.name || '') && Object.values(bot.players)
   .map(p => p.entity)
@@ -2032,7 +2032,7 @@ bot.once('spawn', () => {
         // ranged is STICKY per attacker: one proven arrow makes it a ranged threat for the episode
         const wasRanged = (AGGRO_CONFIRMED.get(cause.id) || {}).ranged || false
         lastAttrib = { t: Date.now(), desc: `${who} ${dir} ~${dist}${ranged ? ' (projectile)' : ''}`, entity: cause, ranged: ranged || wasRanged }
-        AGGRO_CONFIRMED.set(cause.id, { name: who, t: Date.now(), ranged: ranged || wasRanged })
+        if (!SPARED.has(cause.name)) AGGRO_CONFIRMED.set(cause.id, { name: who, t: Date.now(), ranged: ranged || wasRanged })
         if (cause.username) attackedMeAt.set(cause.username, Date.now())
         console.log(`[combat] attributed: hit by ${who} ${dir} ~${dist}${ranged ? ' (projectile)' : ''}`)
       } catch (e) {}
