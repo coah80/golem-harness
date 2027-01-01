@@ -8,6 +8,8 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ## 2026-12-31 — before the first trip to the outer End
 
 ### Added
+- **`/combine item=`** merges worn tools of one kind in the 2x2 grid. Nine used-up diamond shovels sat in a chest while the
+  dig stopped for want of one; together they make a shovel with over a thousand uses.
 - **Pictures in frames (`frames.js`):** `/frames radius=` lists the item frames in sight with what each one shows,
   `/unhang item=` takes things out of the ones within reach (`frames=1` takes the frame too), and
   `/hang slot= x= y= z=` puts the item from a bag slot into one. `/inventory` and `/frames` name a map by its number, so

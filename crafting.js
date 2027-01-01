@@ -11,6 +11,8 @@ const QUIET = 60
 const PATIENCE = 3000
 const MOST_CLICKS = 150
 const NEAR = 4
+const PAIR = [1, 2]
+const REPAIR_BONUS = 0.05
 const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 module.exports = (app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSoftCover, collectSafely }) => {
@@ -155,6 +157,31 @@ module.exports = (app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSof
       if (laid) await takeBack(laid)
       err(res, e)
     }
+  })
+
+  const left = tool => tool.maxDurability - (tool.durabilityUsed || 0)
+
+  app.get('/combine', async (req, res) => {
+    try {
+      const item = resolveItem(req.query.item)
+      const worn = () => bot.inventory.items()
+        .filter(i => i.type === item.id && i.maxDurability && (req.query.enchanted === '1' || !i.enchants.length))
+        .sort((a, b) => left(a) - left(b))
+      await recount()
+      let merges = 0
+      for (let tools = worn(); tools.length > 1; tools = worn()) {
+        const [first, second] = tools
+        const most = first.maxDurability
+        if (left(first) + left(second) + Math.floor(most * REPAIR_BONUS) > most) break
+        const moves = [[first, PAIR[0]], [second, PAIR[1]]].flatMap(([tool, cell]) => [{ slot: tool.slot, mode: PLAIN, button: LEFT }, { slot: cell, mode: PLAIN, button: LEFT }])
+        await press(bot.inventory, [...moves, ...[RESULT, ...PAIR].map(slot => ({ slot, mode: SHIFT, button: LEFT }))])
+        await recount()
+        if (worn().length >= tools.length) throw new Error('the two would not combine')
+        merges++
+      }
+      if (!merges) throw new Error(`no two worn ${item.name} to combine`)
+      ok(res, { item: item.name, merges, left: worn().map(left) })
+    } catch (e) { err(res, e) }
   })
 
   return recount
