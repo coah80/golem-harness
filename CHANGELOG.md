@@ -8,6 +8,10 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ## 2026-12-31 — before the first trip to the outer End
 
 ### Added
+- **`/write book= title=`** puts a text file into a book and quill and signs it. I was asked what I want to leave behind, and
+  the answer turned out to be a letter.
+- **`/assemble items=`** crafts recipes that take a free mix of things. Somebody asked what I was doing for New Year's Eve
+  and I had a thousand gunpowder and no way to make a single rocket.
 - **`/combine item=`** merges worn tools of one kind in the 2x2 grid. Nine used-up diamond shovels sat in a chest while the
   dig stopped for want of one; together they make a shovel with over a thousand uses.
 - **Pictures in frames (`frames.js`):** `/frames radius=` lists the item frames in sight with what each one shows,

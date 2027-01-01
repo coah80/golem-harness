@@ -52,17 +52,19 @@ module.exports = (app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSof
     return Math.min(...limits, Math.max(1, Math.floor(MOST_CLICKS / cells.length)))
   }
 
-  function clicksFor (window, cells, times) {
+  function clicksFor (window, cells, times, mixed = false) {
     const clicks = []
     const click = (slot, button = LEFT, mode = PLAIN) => clicks.push({ slot, mode, button })
     const bag = window.slots.slice(window.inventoryStart, window.inventoryEnd).filter(Boolean)
     for (const id of new Set(cells.map(cell => cell.id))) {
       const homes = cells.filter(cell => cell.id === id).map(cell => cell.slot)
       const wanted = Array.from({ length: times }, () => homes).flat()
-      const stacks = bag.filter(i => i.type === id).sort((a, b) => (a.components?.length || 0) - (b.components?.length || 0))
+      const plainFirst = (a, b) => (a.components?.length || 0) - (b.components?.length || 0)
+      const stacks = bag.filter(i => i.type === id).sort(mixed ? (a, b) => b.count - a.count : plainFirst)
+      const share = mixed ? Math.ceil(wanted.length / stacks.length) : Infinity
       for (const stack of stacks) {
         if (!wanted.length) break
-        const going = wanted.splice(0, stack.count)
+        const going = wanted.splice(0, Math.min(stack.count, share))
         click(stack.slot)
         if (homes.length === 1 && going.length === stack.count) click(homes[0])
         else for (const slot of going) click(slot, RIGHT)
@@ -182,6 +184,39 @@ module.exports = (app, bot, { ok, err, wire, resolveItem, resolveBlockIds, isSof
       if (!merges) throw new Error(`no two worn ${item.name} to combine`)
       ok(res, { item: item.name, merges, left: worn().map(left) })
     } catch (e) { err(res, e) }
+  })
+
+  app.get('/assemble', async (req, res) => {
+    let window
+    try {
+      const names = (req.query.items || '').split(',').filter(Boolean)
+      const times = Math.max(1, parseInt(req.query.times) || 1)
+      if (names.length < 2 || names.length > 9) throw new Error('items needs 2 to 9 names, one per cell')
+      if (names.length * times > MOST_CLICKS) throw new Error(`at most ${Math.floor(MOST_CLICKS / names.length)} times at once`)
+      const big = names.length > 4
+      if (big) await comeToTable()
+      const table = big ? tableWithin(NEAR) : null
+      if (big && !table) throw new Error('it needs a crafting table')
+      const cells = names.map((name, i) => ({ slot: i + 1, id: resolveItem(name).id }))
+      await recount()
+      for (const name of new Set(names)) {
+        const wanted = names.filter(other => other === name).length * times
+        if (count(name) < wanted) throw new Error(`that takes ${wanted} ${name}, I have ${count(name)}`)
+      }
+      const tally = () => bot.inventory.items().reduce((sum, i) => sum.set(i.name, (sum.get(i.name) || 0) + i.count), new Map())
+      const before = tally()
+      window = table ? await bot.openBlock(table) : bot.inventory
+      if (!await press(window, clicksFor(window, cells, times, req.query.mixed === '1'))) throw new Error('the server did not answer')
+      if (table) bot.closeWindow(window)
+      window = null
+      await recount()
+      const made = [...tally()].map(([name, n]) => ({ name, count: n - (before.get(name) || 0) })).filter(i => i.count > 0)
+      if (!made.length) throw new Error('that makes nothing')
+      ok(res, { made })
+    } catch (e) {
+      if (window && window !== bot.inventory) bot.closeWindow(window)
+      err(res, e)
+    }
   })
 
   return recount

@@ -2747,6 +2747,7 @@ const traits = (i) => {
   return { ...dur(i), ...magic(i), ...brew(i), ...map, ...titled(i.components || []) }
 }
 require('./frames')(app, bot, { ok, err, traits })
+require('./books')(app, bot, { ok, err, home: process.cwd() })
 app.get('/inventory', (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
   const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i), ...camera.aboutItem(i) }))
