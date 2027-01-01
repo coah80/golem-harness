@@ -32,6 +32,8 @@ const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
 const { loose, openMark } = require('./archery')
 const lavaEdges = require('./lava')
 const batFireballs = require('./fireballs')
+const leaveBreath = require('./breath')
+const moveStacks = require('./stacks')
 const plainStepCost = Movements.prototype.exclusionStep
 Movements.prototype.exclusionStep = function (block) {
   const onMagma = block.position && this.getBlock(block.position, 0, -1, 0).name === 'magma_block'
@@ -3159,6 +3161,10 @@ const guard = {
   }
 }
 reflexes.unshift(guard)
+reflexes.unshift(leaveBreath(bot, {
+  beforeRun: () => { safeStop(); jobs.stopAll() },
+  afterRun: healthBefore => emitEvent('combat', `ran out of the breath, HP ${Math.round(healthBefore)} to ${Math.round(bot.health)}`)
+}))
 
 app.get('/fence', async (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
@@ -3990,10 +3996,11 @@ app.get('/withdraw', async (req, res) => {
     const item = found.sort((a, b) => (a.durabilityUsed || 0) - (b.durabilityUsed || 0))[0]
     if (!item) { chest.close(); return err(res, new Error(`no ${name} in chest`)) }
     const take = Math.min(count, found.filter(i => i.type === item.type).reduce((sum, i) => sum + i.count, 0))
-    if (take === item.count) await bot.clickWindow(item.slot, 0, 1)
-    else await chest.withdraw(item.type, null, take)
+    const alike = found.filter(i => i.type === item.type)
+    const moved = await moveStacks(bot, chest, alike, take, [chest.inventoryStart, chest.inventoryEnd])
     chest.close()
-    ok(res, { withdrew: item.name, count: item.stackSize === 1 ? 1 : take, ...traits(item) })
+    if (!moved) return err(res, new Error('bag full'))
+    ok(res, { withdrew: item.name, count: moved, ...traits(item) })
   } catch (e) { err(res, e) }
 })
 // deposit items FROM inventory INTO the nearest chest. name is fuzzy (e.g. "log" ->
@@ -4020,21 +4027,12 @@ app.get('/deposit', async (req, res) => {
       chest.close()
       return moved ? ok(res, { deposited: was.count, item: name }) : err(res, new Error('chest full?'))
     }
-    let remaining = want, deposited = 0
-    try {
-      for (const it of matches) {
-        if (remaining <= 0) break
-        const take = Math.min(it.count, remaining)
-        await chest.deposit(it.type, null, take)
-        deposited += take; remaining -= take
-      }
-    } catch (e) {
-      const inChest = named(chest.containerItems(), name).reduce((s, i) => s + i.count, 0)
-      chest.close()
-      return err(res, new Error(`deposited ${deposited} then failed (chest full?): ${e.message}; ${name} in chest now ${inChest}`))
-    }
+    const stacks = matches.map(i => ({ slot: chest.inventoryStart + i.slot - 9, count: i.count }))
+    const held = stacks.reduce((sum, i) => sum + i.count, 0)
+    const deposited = await moveStacks(bot, chest, stacks, want, [0, chest.inventoryStart])
     const inChest = named(chest.containerItems(), name).reduce((s, i) => s + i.count, 0)
     chest.close()
+    if (deposited < Math.min(want, held)) return err(res, new Error(`deposited ${deposited} then failed (chest full?); ${name} in chest now ${inChest}`))
     ok(res, { deposited, item: name, inChestNow: inChest })
   } catch (e) { err(res, e) }
 })
