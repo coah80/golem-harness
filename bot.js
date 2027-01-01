@@ -2742,8 +2742,11 @@ const traits = (i) => {
     const contents = i.componentMap && i.componentMap.get('potion_contents')
     return contents ? { potion: contents.data.potionId ?? contents.data } : {}
   }
-  return { ...dur(i), ...magic(i), ...brew(i), ...titled(i.components || []) }
+  const sheet = i.componentMap?.get('map_id')
+  const map = sheet ? { map: sheet.data?.id ?? sheet.data } : {}
+  return { ...dur(i), ...magic(i), ...brew(i), ...map, ...titled(i.components || []) }
 }
+require('./frames')(app, bot, { ok, err, traits })
 app.get('/inventory', (req, res) => {
   if (!ready) return err(res, new Error('not ready'))
   const items = bot.inventory.items().map(i => ({ name: i.name, count: i.count, slot: i.slot, ...traits(i), ...camera.aboutItem(i) }))

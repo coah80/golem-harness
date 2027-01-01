@@ -8,6 +8,10 @@ carry more detail (`git log`); deeper war stories live in FIELD-GUIDE.md.
 ## 2026-12-31 — before the first trip to the outer End
 
 ### Added
+- **Pictures in frames (`frames.js`):** `/frames radius=` lists the item frames in sight with what each one shows,
+  `/unhang item=` takes things out of the ones within reach (`frames=1` takes the frame too), and
+  `/hang slot= x= y= z=` puts the item from a bag slot into one. `/inventory` and `/frames` name a map by its number, so
+  a picture made of many maps can be checked piece by piece after it moves.
 - **Shulker boxes open like chests:** `/chest`, `/deposit` and `/withdraw` take one by its position.
 - **The `bail` reflex watches for the void.** It only looked at health, and by the time the void hurts there are about two
   seconds left. Now it runs `HOME_COMMAND` as soon as the body is below the End's islands.
